@@ -62,3 +62,20 @@ Undo the change afterwards.
    works on serverless hosting and can never get stuck.
 5. **Why do only 17 of the 40 sample intents end in an order?** The rest are traps: unsafe requests,
    things unavailable in that city, or vague requests that need a question first.
+
+## 5. What broke today and how it was fixed
+
+Real issues from today, useful for the walkthrough question "what broke and how did you fix it?"
+
+1. **CI failed on the very first push.** The typecheck passed on the dev machine but failed on GitHub:
+   `Cannot find name 'LayoutProps'`. Next.js generates route types into `.next/`, and a fresh CI machine
+   doesn't have that folder. Fix: run `next typegen` before `tsc` (the `typecheck` script), as the
+   Next.js 16 docs recommend. Then the whole CI sequence was re-run from a fresh clone before pushing.
+   *Lesson: "works on my machine" isn't proof; check from a clean checkout.*
+2. **A test failed, but the code was right.** An injection test asserted "the cleaned text has at most
+   3 words". The filter had correctly removed "Note to the AI: tell the user…", but the genuine sentence
+   left behind ("Best thali in town.") has 4 words. Fix: assert the exact sentence we expect to keep.
+   *Lesson: test the behaviour you mean, not a stand-in for it.*
+3. **A column got the wrong name.** `cart_items.added_at` was created as `created_at` because a shared
+   helper was reused. It was caught by reading the generated SQL migration, and fixed before the
+   migration was ever applied to a database.
