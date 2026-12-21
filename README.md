@@ -6,8 +6,10 @@ order, and **Genie**, Twiggy's own chat agent built on the same MCP tools.
 
 Built for India AI Open, Round 2 (AI Engineer, Build).
 
+**Live:** https://hackathon-phi-teal.vercel.app
+
 > Status: **Day 1 of 6.** The domain rules, database and dataset checks are in; the API, MCP server and
-> Genie land over the next days. The live link, test logins and eval numbers will appear here.
+> Genie land over the next days. Test logins and eval numbers will appear here.
 
 ## Quick start (no accounts needed)
 

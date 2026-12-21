@@ -23,8 +23,8 @@ India AI Open, Round 2 (AI Engineer, Build). Brief unlocked 21 Dec 2026.
 | Agent | AI SDK 7 + `@ai-sdk/mcp` client calling our own `/mcp` with the user's token |
 | LLM | Free only: Gemini free tier, with a fallback chain across free Gemini models |
 | Code delivery | GitHub connected to Claude; Claude commits and pushes; Vercel auto-deploys |
-| Deploy setup | Claude drives Vercel/Neon/AI Studio in the desktop app's browser pane; the user types secrets |
-| Testing access | User allows `generativelanguage.googleapis.com`, `*.vercel.app`, `*.neon.tech` |
+| Deploy setup | Done on Day 1 by the user from a guide: Vercel project `palugulla/hackathon`, Neon database via the Vercel integration, function region matched to the database |
+| Testing access | The Claude org account can't add allowed domains, so live checks and evals run in GitHub Actions (secret `GOOGLE_GENERATIVE_AI_API_KEY`) and through the browser pane |
 | User time | Under 2 hours/day: review daily code-tour notes, deploy clicks, mock walkthroughs |
 | Bonus | All four, in this order: Hinglish, time/weather suggestions, voice, group orders (last, optional) |
 | Extras | Both, only after the core is solid: MCP Apps order card; OAuth so Twiggy works as a Claude.ai/ChatGPT connector |
