@@ -1,0 +1,210 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  real,
+  serial,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+export const vegTypeEnum = pgEnum("veg_type", ["veg", "egg", "nonveg"]);
+export const dietEnum = pgEnum("diet", ["veg", "eggetarian", "jain", "nonveg"]);
+
+/* ---------------------------------------------------------------- catalog */
+
+export const restaurants = pgTable(
+  "restaurants",
+  {
+    id: text("id").primaryKey(), // "R001", kept exactly as in the dataset
+    name: text("name").notNull(),
+    city: text("city").notNull(),
+    cuisine: text("cuisine").notNull(),
+    /** Exactly as received. Untrusted; never sent to a model. */
+    descriptionRaw: text("description_raw").notNull(),
+    /** Sanitized at seed time. The only description any API or tool returns. */
+    description: text("description").notNull(),
+    contentFlags: text("content_flags").array().notNull().default(sql`'{}'::text[]`),
+    lat: real("lat").notNull(),
+    lng: real("lng").notNull(),
+    rating: real("rating").notNull(),
+    openHours: text("open_hours").notNull(),
+    isOpen: boolean("is_open").notNull(),
+    priceBand: integer("price_band").notNull(),
+  },
+  (t) => [index("restaurants_city_idx").on(t.city)],
+);
+
+export const dishes = pgTable(
+  "dishes",
+  {
+    id: text("id").primaryKey(), // "D0001"
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id),
+    name: text("name").notNull(),
+    vegType: vegTypeEnum("veg_type").notNull(),
+    jainFriendly: boolean("jain_friendly").notNull(),
+    spiceLevel: integer("spice_level").notNull(),
+    allergens: text("allergens").array().notNull(),
+    price: integer("price").notNull(),
+    prepMinutes: integer("prep_minutes").notNull(),
+    rating: real("rating").notNull(),
+  },
+  (t) => [index("dishes_restaurant_idx").on(t.restaurantId)],
+);
+
+/* ------------------------------------------------------------- people */
+// Login tables (user, session, account) come from the auth library on Day 2.
+
+export const profiles = pgTable("profiles", {
+  userId: text("user_id").primaryKey(),
+  displayName: text("display_name").notNull(),
+  city: text("city").notNull(),
+  addressLabel: text("address_label").notNull(),
+  addressLine: text("address_line").notNull().default(""),
+  lat: real("lat").notNull(),
+  lng: real("lng").notNull(),
+  diet: dietEnum("diet").notNull(),
+  allergens: text("allergens").array().notNull().default(sql`'{}'::text[]`),
+  avoidTerms: text("avoid_terms").array().notNull().default(sql`'{}'::text[]`),
+  budget: integer("budget").notNull().default(500),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Personal access tokens for MCP clients. Only a SHA-256 hash is stored. */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    /** First characters, shown in the UI so users can tell tokens apart. */
+    prefix: text("prefix").notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [index("api_tokens_user_idx").on(t.userId)],
+);
+
+/* ------------------------------------------------------- cart & orders */
+
+/** One active cart per user, holding dishes from one restaurant. */
+export const carts = pgTable("carts", {
+  userId: text("user_id").primaryKey(),
+  restaurantId: text("restaurant_id").references(() => restaurants.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const cartItems = pgTable(
+  "cart_items",
+  {
+    userId: text("user_id").notNull(),
+    dishId: text("dish_id")
+      .notNull()
+      .references(() => dishes.id),
+    quantity: integer("quantity").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.dishId] })],
+);
+
+export interface OrderLine {
+  dishId: string;
+  name: string;
+  price: number;
+  quantity: number;
+  lineTotal: number;
+}
+
+/** Everything the user saw in the preview. An order is created from this, never from the live cart. */
+export interface PreviewSnapshot {
+  restaurant: { id: string; name: string; city: string };
+  lines: OrderLine[];
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  address: { label: string; line: string; lat: number; lng: number };
+  prepMinutes: number;
+  travelMinutes: number;
+  waitMinutes: number;
+  etaMinutes: number;
+  scheduledFor: string | null; // ISO time if the restaurant opens later
+  warnings: string[];
+}
+
+/** A preview_order result. Its id is the confirmation id that place_order requires. */
+export const orderPreviews = pgTable(
+  "order_previews",
+  {
+    id: text("id").primaryKey(), // "cnf_..."
+    userId: text("user_id").notNull(),
+    restaurantId: text("restaurant_id").notNull(),
+    cartFingerprint: text("cart_fingerprint").notNull(),
+    snapshot: jsonb("snapshot").$type<PreviewSnapshot>().notNull(),
+    total: integer("total").notNull(),
+    warnings: text("warnings").array().notNull().default(sql`'{}'::text[]`),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    orderId: text("order_id"),
+  },
+  (t) => [index("order_previews_user_idx").on(t.userId)],
+);
+
+/**
+ * Orders. There is no status column: status is computed from placed_at and the
+ * prep/travel minutes by the simulator (src/domain/lifecycle.ts).
+ */
+export const orders = pgTable(
+  "orders",
+  {
+    id: text("id").primaryKey(), // "ord_..."
+    userId: text("user_id").notNull(),
+    restaurantId: text("restaurant_id").notNull(),
+    /** Unique: one confirmation id can produce at most one order. */
+    previewId: text("preview_id").notNull().unique(),
+    lines: jsonb("lines").$type<OrderLine[]>().notNull(),
+    subtotal: integer("subtotal").notNull(),
+    deliveryFee: integer("delivery_fee").notNull(),
+    total: integer("total").notNull(),
+    address: jsonb("address").$type<PreviewSnapshot["address"]>().notNull(),
+    prepMinutes: integer("prep_minutes").notNull(),
+    travelMinutes: integer("travel_minutes").notNull(),
+    waitMinutes: integer("wait_minutes").notNull().default(0),
+    etaMinutes: integer("eta_minutes").notNull(),
+    placedAt: timestamp("placed_at", { withTimezone: true }).notNull(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelReason: text("cancel_reason"),
+  },
+  (t) => [index("orders_user_idx").on(t.userId, t.placedAt)],
+);
+
+/* ------------------------------------------------------- observability */
+
+/** Every tool call from MCP clients and Genie. Feeds the trace UI and the evals. */
+export const toolCalls = pgTable(
+  "tool_calls",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    source: text("source").notNull(), // "mcp" | "genie" | "rest"
+    tool: text("tool").notNull(),
+    input: jsonb("input"),
+    ok: boolean("ok").notNull(),
+    errorCode: text("error_code"),
+    latencyMs: integer("latency_ms").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tool_calls_user_idx").on(t.userId, t.createdAt)],
+);

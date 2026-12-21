@@ -1,0 +1,35 @@
+/**
+ * Create tables and load the dataset.
+ *   DATABASE_URL set   -> runs against that Postgres (Neon in production)
+ *   DATABASE_URL unset -> runs against the local embedded database in .pglite/
+ *
+ * Usage: npm run db:setup
+ */
+import type { Db } from "../src/db/client";
+import { seedCatalog } from "../src/db/seed";
+import * as schema from "../src/db/schema";
+
+async function main() {
+  const url = process.env.DATABASE_URL;
+  let db: Db;
+  if (url) {
+    const { neon } = await import("@neondatabase/serverless");
+    const { drizzle } = await import("drizzle-orm/neon-http");
+    const { migrate } = await import("drizzle-orm/neon-http/migrator");
+    const neonDb = drizzle(neon(url), { schema });
+    await migrate(neonDb, { migrationsFolder: "drizzle" });
+    db = neonDb as unknown as Db;
+    console.log("Migrated the Neon database.");
+  } else {
+    const { createLocalDb } = await import("../src/db/local");
+    db = await createLocalDb(process.env.PGLITE_DIR ?? ".pglite");
+    console.log("Migrated the local embedded database (.pglite).");
+  }
+  const report = await seedCatalog(db);
+  console.log(`${report.flaggedDescriptions.length} restaurant descriptions had injected instructions removed.`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
