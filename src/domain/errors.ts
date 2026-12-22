@@ -9,6 +9,7 @@ export const ERROR_CODES = {
   UNAUTHENTICATED: { http: 401, hint: "Send a valid Twiggy token as 'Authorization: Bearer <token>'." },
   VALIDATION_ERROR: { http: 400, hint: "Fix the listed fields and try again." },
   NOT_FOUND: { http: 404, hint: "Check the id. Use search_restaurants or get_menu to find valid ids." },
+  PROFILE_REQUIRED: { http: 409, hint: "The user must complete their profile (city, address, diet, allergies, budget) first." },
 
   RESTAURANT_CLOSED: { http: 409, hint: "This restaurant is closed today. Suggest an open restaurant instead." },
   DIET_VIOLATION: { http: 422, hint: "Do not add this dish. Tell the user why and offer a dish that fits their diet." },
