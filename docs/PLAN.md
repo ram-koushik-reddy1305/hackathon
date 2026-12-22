@@ -1,7 +1,7 @@
 # Build plan
 
 India AI Open, Round 2 (AI Engineer, Build). Brief unlocked 21 Dec 2026.
-**Deadline: 26 Dec 2026, 11:59 PM IST.** Target: submit by 8 PM IST on the 26th.
+**Deadline: 26 Dec 2026, 11:59 PM IST.** Target: feature-complete on the 24th, submit by 2 PM IST on the 26th.
 
 ## How we're scored (from the contest pages)
 
@@ -33,38 +33,34 @@ India AI Open, Round 2 (AI Engineer, Build). Brief unlocked 21 Dec 2026.
 
 ## Day by day
 
-Each day ends with: tests green, commits pushed, `docs/daily/day-N.md` written for the user.
+Rescheduled on Day 2 at the user's request: **feature-complete by Thursday 24**, Friday for polish and
+walkthrough prep, Saturday as buffer and submission. Possible because the MCP server landed a day early.
+Each day ends with tests green, commits pushed, and `docs/daily/day-N.md` written for the user.
 
-**Day 1 (Mon 21):** foundations.
-Scaffold; database schema and migration; seed with validation and injection cleaning; the domain core
-(diet, allergens, ETA, opening hours, pricing/budget/₹2,000, confirmation ids, injection filter,
-order lifecycle) with tests; dataset trap notes; architecture draft; README skeleton with AI usage log; CI.
+**Day 1 (Mon 21), done:** foundations. Scaffold, schema and migration, validated seed with injection
+cleaning, the domain rules with tests, dataset notes, architecture draft, CI.
 
-**Day 2 (Tue 22):** commerce API, auth, deploy.
-Catalog cache and search (filters: cuisine, diet, price, rating, ETA, spice, text, open now), menus,
-cart, preview/place with confirmation ids, track/cancel; sign-up/login (Better Auth) with profile
-(address, diet, allergens, budget); personal access tokens; `POST /api/eval/token`; Vercel + Neon +
-Gemini key set up in the browser pane; production seed; live smoke tests.
+**Day 2 (Tue 22), done:** commerce API, auth, `/api/eval/token`, deploy pipeline with live smoke tests,
+**and the MCP server** (moved up from Day 3). *Rest of the day:* Genie v1 and the design: pages for
+landing, sign-up/login, profile, Connect (tokens and client configs) and orders; streaming chat through
+our own `/mcp`, visible tool-call trace, live cart panel, preview card, code-level confirmation gate.
 
-**Day 3 (Wed 23):** Genie v1 and the design. *(The MCP server moved to Day 2 and is live.)*
-The design system and pages: landing, sign-up/login, profile, Connect (tokens + client configs),
-orders. Genie v1: streaming chat through our own `/mcp`, visible tool-call trace, live cart panel,
-preview card, code-level confirmation gate. Show the user the look early.
+**Day 3 (Wed 23):** agent quality and evals. Multi-turn edits ("make it two", "swap the paneer for
+something less spicy"); ask-vs-act policy with one clarifying question; G2 "your usual" memory; G3 live
+tracking pushed into chat over SSE. Eval runner over all 40 intents in GitHub Actions (scripted user,
+database-state checks, pass^k, tool calls, latency, tokens/cost) plus a foreign-agent mode that imitates
+the hidden tests. Run, fix real failures, record them in EVALS.md.
 
-**Day 4 (Thu 24):** agent quality and evals.
-Multi-turn edits ("make it two", "swap the paneer for something less spicy"); ask-vs-act policy; G2
-"your usual" memory; G3 live tracking pushed into chat over SSE. Eval runner over all 40 intents
-(scripted user, database-state checks, pass^k, tool calls, latency, tokens/cost) plus a "foreign agent"
-mode that imitates the hidden tests. Run, fix real failures, record them in EVALS.md, rerun.
-README/ARCHITECTURE complete; cheat sheet v1.
+**Day 4 (Thu 24): last feature day.** In order: Hinglish; time-of-day and weather suggestions; voice in
+and out; MCP Apps order card; OAuth connector login for Claude.ai/ChatGPT; group orders by shared link
+last. Anything not solid and live by evening is cut, not carried over. Evals rerun.
 
-**Day 5 (Fri 25):** bonus and extras.
-Hinglish; time-of-day/weather suggestions; voice in/out; MCP Apps order card; OAuth connector login;
-UI polish; eval rerun; mock walkthrough #1.
+**Day 5 (Fri 25): feature freeze.** UI polish; hardening (rate limits, secret scan of repo and history,
+incognito check, exact names); final eval numbers in README; README, ARCHITECTURE.md and EVALS.md
+finished; walkthrough cheat sheet; mock AI walkthrough #1.
 
-**Day 6 (Sat 26):** finish and submit.
-Group orders only if all else is green; secret scan; incognito check; final evals; docs; mock
-walkthrough #2; submit by 8 PM.
+**Day 6 (Sat 26): buffer and submission.** Mock AI walkthrough #2, fix only what it reveals, final
+checklist, submit by about 2 PM IST (deadline 11:59 PM).
 
 ## Scoring map
 
