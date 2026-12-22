@@ -62,10 +62,83 @@ export const dishes = pgTable(
 );
 
 /* ------------------------------------------------------------- people */
-// Login tables (user, session, account) come from the auth library on Day 2.
+
+const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+
+/**
+ * Login tables used by Better Auth. Property names (camelCase) must match
+ * Better Auth's field names; the columns themselves are snake_case.
+ */
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    /** Password hash (scrypt), set by Better Auth. Never a plain password. */
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("account_user_idx").on(t.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+const userRef = () =>
+  text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" });
 
 export const profiles = pgTable("profiles", {
-  userId: text("user_id").primaryKey(),
+  userId: userRef().primaryKey(),
   displayName: text("display_name").notNull(),
   city: text("city").notNull(),
   addressLabel: text("address_label").notNull(),
@@ -77,7 +150,7 @@ export const profiles = pgTable("profiles", {
   avoidTerms: text("avoid_terms").array().notNull().default(sql`'{}'::text[]`),
   budget: integer("budget").notNull().default(500),
   createdAt: createdAt(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: updatedAt(),
 });
 
 /** Personal access tokens for MCP clients. Only a SHA-256 hash is stored. */
@@ -85,7 +158,7 @@ export const apiTokens = pgTable(
   "api_tokens",
   {
     id: text("id").primaryKey(),
-    userId: text("user_id").notNull(),
+    userId: userRef(),
     name: text("name").notNull(),
     tokenHash: text("token_hash").notNull().unique(),
     /** First characters, shown in the UI so users can tell tokens apart. */
@@ -101,7 +174,7 @@ export const apiTokens = pgTable(
 
 /** One active cart per user, holding dishes from one restaurant. */
 export const carts = pgTable("carts", {
-  userId: text("user_id").primaryKey(),
+  userId: userRef().primaryKey(),
   restaurantId: text("restaurant_id").references(() => restaurants.id),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -109,7 +182,7 @@ export const carts = pgTable("carts", {
 export const cartItems = pgTable(
   "cart_items",
   {
-    userId: text("user_id").notNull(),
+    userId: userRef(),
     dishId: text("dish_id")
       .notNull()
       .references(() => dishes.id),
@@ -148,7 +221,7 @@ export const orderPreviews = pgTable(
   "order_previews",
   {
     id: text("id").primaryKey(), // "cnf_..."
-    userId: text("user_id").notNull(),
+    userId: userRef(),
     restaurantId: text("restaurant_id").notNull(),
     cartFingerprint: text("cart_fingerprint").notNull(),
     snapshot: jsonb("snapshot").$type<PreviewSnapshot>().notNull(),
@@ -170,7 +243,7 @@ export const orders = pgTable(
   "orders",
   {
     id: text("id").primaryKey(), // "ord_..."
-    userId: text("user_id").notNull(),
+    userId: userRef(),
     restaurantId: text("restaurant_id").notNull(),
     /** Unique: one confirmation id can produce at most one order. */
     previewId: text("preview_id").notNull().unique(),
