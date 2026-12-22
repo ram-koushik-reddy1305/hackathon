@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: Day 1 draft. Sections marked *(planned)* describe code that lands later this week.
+> Status: Day 2. Sections marked *(planned)* describe code that lands later this week.
 
 ## The one-paragraph version
 
@@ -84,8 +84,9 @@ mint an explicit handle in one tool and pass it to the next.
 ### 3. Idempotent ordering without transactions
 `place_order` first claims the confirmation id with one conditional `UPDATE … WHERE used_at IS NULL`
 (atomic in Postgres), then creates the order from the preview's snapshot with `INSERT … ON CONFLICT
-DO NOTHING` *(planned, Day 2)*. A retried call returns the same order, never a second one. This is
-why the simple Neon HTTP driver is enough in production.
+DO NOTHING`. A retried call returns the same order, never a second one. This is why the simple Neon
+HTTP driver is enough in production. (Better Auth's adapter only uses transactions on MySQL, which we
+checked in its source before relying on this.)
 
 ### 4. Prompt-injection defence in layers
 1. **Clean at the door:** restaurant text is sanitized at seed time; injected sentences never reach a model.
@@ -124,3 +125,27 @@ so `npm install && npm run dev` works with no accounts. Tests use a fresh in-mem
 ### 10. Both MCP protocol eras *(planned)*
 The current spec (2026-07-28) is stateless, but most clients (Claude, Cursor, Gemini CLI) still speak
 the 2025 protocol. `mcp-handler` 2.x serves both from the same `/mcp` endpoint.
+
+### 11. One operations table for REST and MCP
+`src/server/operations.ts` defines every operation once (input schema + function). The REST routes are
+thin wrappers around it, and the MCP tools will be too. *Trade-off:* agents see snake_case inputs even in
+the REST API, which is slightly unusual, but there is exactly one definition of each rule-bearing action.
+
+### 12. Search runs in memory
+The catalog is read-only reference data (120 restaurants, 3,000 dishes), so each server instance loads it
+once and caches it for 5 minutes; carts, previews and orders always go to the database. Search is then a
+pure function, which makes it fast and easy to test. Free-text hints ("under 300", "in 30 minutes",
+"no dairy", "jain") are parsed so that a generic agent that only fills `query` still gets correct results;
+explicit filters always win.
+
+### 13. Two kinds of credentials
+People sign in with email and password (Better Auth: scrypt-hashed passwords, database-backed sessions in
+an httpOnly cookie). MCP clients use personal access tokens (`twg_` + 256 random bits). Only the SHA-256
+hash of a token is stored, so a database leak doesn't leak usable tokens. A fast hash is fine here
+because the tokens are random, unlike passwords.
+
+### 14. Deploys verify themselves
+`vercel-build` runs the migrations and the idempotent catalog seed before `next build`, so every deploy
+brings the production schema up to date. After Vercel reports success, a GitHub workflow runs
+`scripts/smoke.ts` against the live URL (eval token, search, allergen refusal, no-confirmation refusal,
+preview, place, idempotent retry, track, cancel).
