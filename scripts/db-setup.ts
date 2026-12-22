@@ -4,6 +4,9 @@
  *   DATABASE_URL unset -> runs against the local embedded database in .pglite/
  *
  * Usage: npm run db:setup
+ * On Vercel this runs before every build (see "vercel-build" in package.json), so each
+ * deploy brings the production database schema and catalog up to date. Both steps are
+ * idempotent: applied migrations are skipped and the seed upserts rows by id.
  */
 import type { Db } from "../src/db/client";
 import { seedCatalog } from "../src/db/seed";
@@ -11,6 +14,10 @@ import * as schema from "../src/db/schema";
 
 async function main() {
   const url = process.env.DATABASE_URL;
+  if (process.env.VERCEL && !url) {
+    console.log("No DATABASE_URL in this Vercel build; skipping database setup.");
+    return;
+  }
   let db: Db;
   if (url) {
     const { neon } = await import("@neondatabase/serverless");

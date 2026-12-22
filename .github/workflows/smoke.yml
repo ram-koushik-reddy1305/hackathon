@@ -1,0 +1,30 @@
+name: Live smoke test
+
+# Runs the real ordering flow against the live site after every successful
+# production deploy (Vercel reports a "Vercel" commit status), or on demand.
+on:
+  status:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Site to test
+        required: false
+        default: https://hackathon-phi-teal.vercel.app
+
+jobs:
+  smoke:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.context == 'Vercel' && github.event.state == 'success' &&
+       contains(github.event.branches.*.name, 'main'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run smoke
+        env:
+          BASE_URL: ${{ inputs.base_url || 'https://hackathon-phi-teal.vercel.app' }}
