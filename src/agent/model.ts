@@ -3,14 +3,16 @@ import { APICallError, type LanguageModelV4 } from "@ai-sdk/provider";
 
 /**
  * Free-tier Gemini models have small per-minute limits, and each model has its
- * own quota. So Genie uses a chain: if one model is rate-limited or overloaded,
- * the same request goes to the next. Order is set by GENIE_MODELS.
+ * own quota. So Genie uses a chain: if one model is rate-limited, overloaded or
+ * not offered to this API key, the same request goes to the next. Order is set
+ * by GENIE_MODELS.
  */
-export const DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+export const DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite-preview"];
 
-function isRetryable(e: unknown): boolean {
-  if (APICallError.isInstance(e)) return e.statusCode === 429 || (e.statusCode ?? 0) >= 500 || e.isRetryable;
-  return /RESOURCE_EXHAUSTED|rate limit|overloaded|503|429/i.test(String(e));
+/** Worth trying the next model: rate limits, outages, and models this key can't use (404). */
+export function isRetryable(e: unknown): boolean {
+  if (APICallError.isInstance(e)) return e.statusCode === 429 || e.statusCode === 404 || (e.statusCode ?? 0) >= 500 || e.isRetryable;
+  return /RESOURCE_EXHAUSTED|rate limit|overloaded|NOT_FOUND|503|429|404/i.test(String(e));
 }
 
 /** A model that tries each model in turn when the previous one is rate-limited or down. */

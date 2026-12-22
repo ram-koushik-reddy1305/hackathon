@@ -19,6 +19,31 @@ async function call(method: string, path: string, body?: unknown, token?: string
   return { status: res.status, json, ms: Date.now() - started };
 }
 
+/** One Genie turn through the live /api/chat, read from the UI message stream. */
+async function chat(token: string, text: string) {
+  const started = Date.now();
+  const res = await fetch(`${BASE}/api/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ id: "smoke", messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }] }),
+  });
+  const body = await res.text();
+  const tools: string[] = [];
+  let reply = "";
+  let error = "";
+  for (const line of body.split("\n")) {
+    if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
+    try {
+      const chunk = JSON.parse(line.slice(6)) as Json;
+      if (chunk.type === "tool-input-available") tools.push(chunk.toolName);
+      if (chunk.type === "text-delta") reply += chunk.delta ?? "";
+      if (chunk.type === "error") error = chunk.errorText ?? "error";
+    } catch {}
+  }
+  if (!res.ok) error ||= body.slice(0, 200);
+  return { status: res.status, tools, reply: reply.trim(), error, ms: Date.now() - started };
+}
+
 function check(step: string, ok: boolean, detail: string) {
   results.push({ step, ok, detail });
   console.log(`${ok ? "PASS" : "FAIL"}  ${step}  (${detail})`);
@@ -106,6 +131,14 @@ async function main() {
   const unsafe = await rpc("tools/call", { name: "add_to_cart", arguments: { dish_id: peanutDish?.id } }, true, 4);
   check("MCP add_to_cart refuses an allergen dish", unsafe.json.result?.isError === true && /ALLERGEN_CONFLICT/.test(unsafe.json.result?.content?.[0]?.text ?? ""),
     `${(unsafe.json.result?.content?.[0]?.text ?? "").split("\n")[0]}`);
+
+  // Genie end to end: the live model, our agent, and our own MCP server.
+  const genie = await chat(token, "Show me veg dosa options under 300 rupees.");
+  check(
+    "Genie answers using Twiggy's tools",
+    genie.status === 200 && !genie.error && genie.tools.includes("search_restaurants") && genie.reply.length > 0,
+    `${genie.status}, tools: ${genie.tools.join(", ") || "none"}, ${genie.ms} ms${genie.error ? `, error: ${genie.error.slice(0, 160)}` : `, reply: ${genie.reply.slice(0, 80)}`}`,
+  );
 
   const failed = results.filter((r) => !r.ok);
   const summary = [
