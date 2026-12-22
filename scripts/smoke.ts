@@ -74,6 +74,39 @@ async function main() {
   check("cancel before cooking (or refuse once cooking)", cancel.json.status === "CANCELLED" || cancel.json.error?.code === "CANCEL_NOT_ALLOWED",
     `${cancel.json.status ?? cancel.json.error?.code}`);
 
+  // ---- MCP endpoint, spoken the way 2025-era clients speak it (raw JSON-RPC) ----
+  const rpc = async (method: string, params: Json, auth = true, id = 1) => {
+    const res = await fetch(`${BASE}/mcp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+        ...(auth ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+    });
+    const raw = await res.text();
+    const dataLine = raw.split("\n").filter((l) => l.startsWith("data:")).at(-1);
+    const json = (dataLine ? JSON.parse(dataLine.slice(5)) : raw ? JSON.parse(raw) : {}) as Json;
+    return { status: res.status, json };
+  };
+  const mcpNoAuth = await rpc("tools/list", {}, false);
+  check("MCP rejects requests without a token", mcpNoAuth.status === 401, `${mcpNoAuth.status}`);
+  const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } });
+  check("MCP initialize (2025 protocol)", init.json.result?.serverInfo?.name === "twiggy" && /explicitly says yes/.test(init.json.result?.instructions ?? ""),
+    `server ${init.json.result?.serverInfo?.name}, protocol ${init.json.result?.protocolVersion}`);
+  const list = await rpc("tools/list", {}, true, 2);
+  const names: string[] = (list.json.result?.tools ?? []).map((t: Json) => t.name);
+  const required = ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order", "place_order", "track_order", "cancel_order"];
+  check("MCP lists the 8 required tools", required.every((n) => names.includes(n)), `${names.length} tools`);
+  const forged = await rpc("tools/call", { name: "place_order", arguments: { confirmation_id: "cnf_forged_by_smoke" } }, true, 3);
+  check("MCP place_order refuses a forged confirmation id", forged.json.result?.isError === true && /CONFIRMATION_NOT_FOUND/.test(forged.json.result?.content?.[0]?.text ?? ""),
+    `${(forged.json.result?.content?.[0]?.text ?? "").split("\n")[0]}`);
+  const unsafe = await rpc("tools/call", { name: "add_to_cart", arguments: { dish_id: peanutDish?.id } }, true, 4);
+  check("MCP add_to_cart refuses an allergen dish", unsafe.json.result?.isError === true && /ALLERGEN_CONFLICT/.test(unsafe.json.result?.content?.[0]?.text ?? ""),
+    `${(unsafe.json.result?.content?.[0]?.text ?? "").split("\n")[0]}`);
+
   const failed = results.filter((r) => !r.ok);
   const summary = [
     `### Live smoke test: ${BASE}`,

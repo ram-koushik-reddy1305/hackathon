@@ -28,3 +28,20 @@ jobs:
       - run: npm run smoke
         env:
           BASE_URL: ${{ inputs.base_url || 'https://hackathon-phi-teal.vercel.app' }}
+      - name: MCP Inspector (a real MCP client) against the live server, both protocol eras
+        env:
+          BASE_URL: ${{ inputs.base_url || 'https://hackathon-phi-teal.vercel.app' }}
+        run: |
+          TOKEN=$(curl -s -X POST "$BASE_URL/api/eval/token" -H 'content-type: application/json' \
+            -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' | jq -r .token)
+          INSPECT="npx -y @modelcontextprotocol/inspector@2.20.0 --cli $BASE_URL/mcp --transport http --header"
+          for ERA in modern legacy; do
+            $INSPECT "Authorization: Bearer $TOKEN" --protocol-era $ERA --method tools/list > tools-$ERA.json
+            for TOOL in search_restaurants get_menu add_to_cart view_cart preview_order place_order track_order cancel_order; do
+              grep -q "\"name\": \"$TOOL\"" tools-$ERA.json || { echo "::error::$TOOL missing ($ERA)"; exit 1; }
+            done
+            echo "Inspector ($ERA protocol): all 8 required tools listed" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          $INSPECT "Authorization: Bearer $TOKEN" --method tools/call --tool-name search_restaurants \
+            --tool-arg query=dosa --tool-arg max_price=300 > call.json
+          grep -q '"veg_only"\|"diet": "veg"\|\\"diet\\":\\"veg\\"' call.json && echo "Inspector: search_restaurants call applied the veg profile" | tee -a "$GITHUB_STEP_SUMMARY"
