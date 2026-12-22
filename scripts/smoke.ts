@@ -140,7 +140,7 @@ async function main() {
     "Genie answers using Twiggy's tools",
     genie.status === 200 && !genie.error && genie.tools.includes("search_restaurants") && genie.reply.length > 0,
     `${genie.status}, model ${genie.meta.model ?? "?"}, tools: ${genie.tools.join(", ") || "none"}, ${genie.ms} ms, ` +
-      `${genie.meta.usage?.inputTokens?.total ?? "?"} in / ${genie.meta.usage?.outputTokens?.total ?? "?"} out tokens` +
+      `${genie.meta.usage?.inputTokens ?? "?"} in / ${genie.meta.usage?.outputTokens ?? "?"} out tokens` +
       (genie.error ? `, error: ${genie.error.slice(0, 160)}` : `, reply: ${genie.reply.slice(0, 80)}`),
   );
 
