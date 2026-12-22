@@ -41,9 +41,11 @@ Each day ends with tests green, commits pushed, and `docs/daily/day-N.md` writte
 cleaning, the domain rules with tests, dataset notes, architecture draft, CI.
 
 **Day 2 (Tue 22), done:** commerce API, auth, `/api/eval/token`, deploy pipeline with live smoke tests,
-**and the MCP server** (moved up from Day 3). *Rest of the day:* Genie v1 and the design: pages for
-landing, sign-up/login, profile, Connect (tokens and client configs) and orders; streaming chat through
-our own `/mcp`, visible tool-call trace, live cart panel, preview card, code-level confirmation gate.
+**the MCP server** (moved up from Day 3), and **Genie v1 with the full design**: landing, login and
+signup (demo and guest access), profile, Connect (tokens and client configs), orders and tracking;
+streaming chat through our own `/mcp`, visible tool-call trace, live cart panel, the bill as a ticket,
+the code-level confirmation gate, and a model chain tuned from live measurements. The live smoke test
+now includes a full Genie turn.
 
 **Day 3 (Wed 23):** agent quality and evals. Multi-turn edits ("make it two", "swap the paneer for
 something less spicy"); ask-vs-act policy with one clarifying question; G2 "your usual" memory; G3 live

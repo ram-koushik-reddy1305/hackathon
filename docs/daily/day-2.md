@@ -105,6 +105,46 @@ your diet and peanut allergy on its own.
    read its database adapter's source: it only uses transactions for MySQL. That's why the HTTP driver
    is safe here, and why our own `place_order` was designed to need no transaction either.
 
+## 7b. Afternoon: Genie and the pages
+
+The plan moved up a day, so Genie and every page landed today. Read in this order:
+
+1. `src/agent/confirmation.ts`: the gate. Pure functions: `isExplicitYes`, `placeOrderDecision`.
+2. `src/agent/genie.ts`: the agent. Instructions, `ask_user`, and `toolApproval` wired to the gate.
+3. `src/app/api/chat/route.ts`: Genie connects to **our own** `/mcp` with a 10-minute signed token, like
+   any outside assistant would. No shortcuts into the database.
+4. `src/agent/model.ts`: the model chain (see fix 10 below).
+5. `src/components/genie/genie-chat.tsx`: the chat. Tool calls render as rows, the bill as a ticket, the
+   ₹2,000 approval as a card. The cart panel refetches whenever a cart tool finishes.
+6. `src/components/ticket.tsx` and `src/app/globals.css`: the look. Tickets, the violet stamp, tokens.
+
+## 7c. What broke this afternoon
+
+6. **Every login bounced back to /login, but only on my machine.** The session API saw the new
+   session, the pages didn't. Next.js loads route handlers and pages as separate bundles, and each
+   opened its own embedded PGlite database on the same folder, so the session written by one was
+   invisible to the other. Fix: one shared database per process (`globalThis`). Production uses Neon
+   and was never affected. *Found by reproducing with curl: `/api/auth/get-session` said signed in,
+   `/genie` said signed out.*
+7. **After logging in, the app sent you straight back to the login page.** Before login, the header's
+   link to `/genie` had been prefetched, and the answer was "redirect to login". After login,
+   `router.push` replayed that cached answer. Fix: a full page load after login and logout, because
+   every cached page may be from the other side of the auth change.
+8. **The production build failed on the 404 page.** `NavLinks.Static` was a property on a client
+   component; server code only gets a reference to client components, not their properties, so it was
+   `undefined`. Fix: a separate `StaticNavLinks` export.
+9. **The selected city was an empty white pill.** Base classes (`bg-paper`) and "selected" classes
+   (`bg-leaf text-paper`) set the same property, and Tailwind's output order decided the winner: white
+   text on white. Fix: state classes never overlap the base. *Found in a screenshot, not a test.*
+10. **Genie timed out on the live site.** The first live check: Genie called `search_restaurants`, then
+    hit the 60 s limit. Lowering Gemini's thinking level made it worse (no tool call in 50 s), so I
+    stopped guessing and measured. `scripts/diagnose.ts` runs in GitHub Actions (which can reach Gemini)
+    and timed every model: `gemini-3.8-flash` and `3.6-flash` answered `503 high demand`, and 3.8 took
+    80-97 s for one tool call when it did answer; the two lite models answered in 0.4-7 s. Fix: the
+    chain starts with the lite models, every attempt must produce output within 12 s or the next model
+    takes over, and a failed model sits out for two minutes. Result: a full turn in under 10 s, checked
+    after every deploy by the smoke test. *This is my "one eval failure and what changed" story.*
+
 ## 8. Questions you should be able to answer
 
 1. **How does the server know who's calling?** A bearer token (`twg_...`, looked up by its SHA-256
@@ -121,3 +161,11 @@ your diet and peanut allergy on its own.
    `withMcpAuth` looks the token up (by hash) before any tool runs; no token means 401.
 7. **Why return errors as tool results instead of protocol errors?** So the model sees them and can react:
    the text names the problem and what to do instead (for example, offer a safe alternative).
+8. **Why does Genie talk to its own server over HTTP instead of calling the services directly?** So
+   Genie gets exactly what any assistant gets: the same tools, the same refusals, the same
+   confirmation rules. If Genie works, the MCP server works.
+9. **The server already requires a confirmation id. Why a second gate in the agent?** The server can't
+   know whether the user said yes; it only knows a preview exists. The agent-side gate checks that the
+   latest user message, sent after that preview, is an explicit yes. Two independent locks.
+10. **What happens when Gemini is overloaded?** The chain moves to the next model within 12 s, and the
+    failed model sits out for two minutes. The model that answered is reported with every reply.

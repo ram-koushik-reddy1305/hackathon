@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: Day 2. Sections marked *(planned)* describe code that lands later this week.
+> Status: Day 2. Commerce, MCP, Genie and the pages are live; evals and memory land on Day 3.
 
 ## The one-paragraph version
 
@@ -153,3 +153,33 @@ because the tokens are random, unlike passwords.
 brings the production schema up to date. After Vercel reports success, a GitHub workflow runs
 `scripts/smoke.ts` against the live URL (eval token, search, allergen refusal, no-confirmation refusal,
 preview, place, idempotent retry, track, cancel).
+After the ordering steps it runs one full Genie turn and fails if Genie doesn't call Twiggy's tools and
+reply.
+
+### 15. Genie is an ordinary MCP client of our own server
+`/api/chat` connects to our public `/mcp` endpoint with a 10-minute HMAC-signed token for the signed-in
+user (`gni_`, nothing stored), and gets exactly the tools, refusals and confirmation rules any outside
+assistant gets. It costs one extra HTTP hop per tool call; in exchange Genie is a permanent end-to-end
+test of the MCP server, and there's only one ordering path to secure.
+
+### 16. Two locks on placing an order
+The server's lock: `place_order` needs a valid, unexpired, single-use confirmation id from a preview of
+this exact cart. Genie's lock: the AI SDK runs `place_order` only if `placeOrderDecision` approves, which
+needs that id to come from a preview in this conversation and the user's latest message, sent after it,
+to be an explicit yes (English or Hinglish, with negations like "yes but change it" rejected). Orders
+above ₹2,000 need one more tap on an approval card, and approval requests are HMAC-signed so a modified
+browser can't forge one. The model can ask; code decides.
+
+### 17. A model chain ordered by measured speed
+Genie runs on free-tier Gemini. Measured from GitHub Actions (`scripts/diagnose.ts`), the larger flash
+models were overloaded (503) or took 80-97 s per tool call, while the lite models answered in 0.4-7 s.
+So the chain starts with the lite models; each attempt must produce output within 12 s or the next
+model takes over; a model that fails sits out for two minutes; and the model that answered, the
+duration and the token use come back with every reply. `GENIE_MODELS` reorders the chain without a
+deploy.
+
+### 18. Pages under Cache Components
+Every page prerenders a static shell; anything that reads the session sits behind `<Suspense>` and
+streams in. `proxy.ts` sends signed-out visitors to `/login` before rendering (an optimistic cookie
+check; pages and APIs verify the session themselves). After login and logout the browser does a full
+page load, because the client router may hold pages prefetched for the other auth state.

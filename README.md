@@ -8,16 +8,25 @@ Built for India AI Open, Round 2 (AI Engineer, Build).
 
 **Live:** https://hackathon-phi-teal.vercel.app
 
-> Status: **Day 2 of 6.** Login, profiles, the ordering API, `/api/eval/token` and the **MCP server at
-> `/mcp`** are live. After every deploy, a smoke test runs the real ordering flow against the live site
-> and MCP Inspector checks the MCP server in both protocol eras. Genie (the web agent) lands next.
+> Status: **Day 2 of 6.** The ordering API, `/api/eval/token`, the **MCP server at `/mcp`**, **Genie**
+> (streaming chat with a visible tool-call trace, a live cart and order tracking) and the account pages
+> are live. After every deploy a smoke test runs the real ordering flow against the live site, including
+> one full Genie turn, and MCP Inspector checks the MCP server in both protocol eras.
+
+## Test logins
+
+| Account | How | Profile |
+|---|---|---|
+| Demo | `demo@twiggy.app` / `twiggy-demo`, or **Use the demo account** on the login page | Asha, Indiranagar, Bengaluru. Vegetarian, allergic to peanuts, ₹600 per order. Reset on every deploy |
+| Guest | **Start as a guest** on the login page | A fresh account; you pick the diet, allergies and city |
+| MCP / API | `POST /api/eval/token` (below) | A fresh user with the profile you send |
 
 ## Quick start (no accounts needed)
 
 ```bash
 npm install
 npm run db:setup   # creates tables and loads the dataset into an embedded Postgres (.pglite/)
-npm test           # 76 tests: rules, dataset traps, injection filter, search, checkout, HTTP contract
+npm test           # 113 tests: rules, dataset traps, injection filter, search, checkout, HTTP, MCP, Genie
 npm run dev        # http://localhost:3000
 ```
 
@@ -111,13 +120,15 @@ All routes need a bearer token or a signed-in session. Errors always look like
 
 | Requirement | Status |
 |---|---|
-| M1 Auth and profile | ✅ Email/password login (Better Auth), profile API, per-user data everywhere. Pages: Day 3 |
+| M1 Auth and profile | ✅ Email/password login (Better Auth), demo and guest access, profile page with diet, allergies, area and budget |
 | M2 Commerce API: filters, ETA, carts, lifecycle, closed rules | ✅ Live; smoke-tested after every deploy |
 | M3 MCP server with confirmation flow | ✅ Live at `/mcp`; checked after every deploy with MCP Inspector (both protocol eras) |
-| M4 Genie agent | Day 3–4 |
+| M4 Genie agent | ✅ Live: orders through our own MCP server, asks one question when needed, shows the bill and waits for "yes" (enforced in code), extra approval above ₹2,000. Multi-turn edit tuning: Day 3 |
 | M5 Guardrails in code | ✅ Server refuses allergens and diet breaks, needs acknowledgement over budget and above ₹2,000; injections removed |
 | M6 Evals | Intent oracle ✅; runner Day 4 |
-| G1 Streaming + tool trace, G2 memory, G3 live tracking | Tool-call audit log ✅; the rest Day 3–4 |
+| G1 Streaming + tool trace | ✅ Streaming replies, every MCP call shown (refusals in red), server-side audit log |
+| G2 Preference memory | Day 3 |
+| G3 Live tracking | ✅ Self-updating tracker (polling); server-sent events Day 3 |
 | Bonus: Hinglish, suggestions, voice, group orders | Day 5–6 |
 | Extras: MCP Apps order card, OAuth connector login | Day 5 |
 
@@ -142,3 +153,6 @@ the work happens.
 | 2 | Claude | Wrote the auth setup, ordering services, REST routes, smoke test and deploy pipeline from the plan | 76 tests in CI, plus 13/13 live smoke steps against the deployed site |
 | 2 | Claude | Diagnosed three bugs (search stopwords, restaurant-name matching, a Next.js build error); fixes logged in docs/daily/day-2.md | Each fix has a regression test or a clean build to prove it |
 | 2 | Claude | Built the MCP server (tools, schemas, auth, instructions) ahead of plan, and the MCP checks in the live smoke test | 5 MCP tests over both protocol eras; MCP Inspector against the live URL after each deploy |
+| 2 | Claude | Wrote Genie: the agent, the confirmation gate as an AI SDK tool-approval policy, the model fallback chain | A scripted fake model drives the real agent through the real `/mcp` route in tests: a same-turn `place_order` is refused, the same call passes after "yes" |
+| 2 | Claude | Designed and built the pages (KOT-ticket look, Genie chat, profile, connect, orders) to a brief I set: distinctive, Indian, not a template | Screenshots of every page at desktop and phone sizes reviewed before each push; five layout bugs found and fixed that way |
+| 2 | Claude | Diagnosed Genie timing out live: wrote a GitHub Actions probe that timed every Gemini model and traced a live turn | Fix verified by the same probe (26 s and timeouts down to under 10 s) and by the smoke test's Genie step |
