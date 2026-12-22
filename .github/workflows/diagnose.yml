@@ -1,0 +1,26 @@
+name: Diagnose Genie latency
+
+# On demand: times each Gemini model directly and traces one live Genie turn.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Site to test
+        required: false
+        default: https://hackathon-phi-teal.vercel.app
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/diagnose.ts
+        env:
+          BASE_URL: ${{ inputs.base_url || 'https://hackathon-phi-teal.vercel.app' }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
