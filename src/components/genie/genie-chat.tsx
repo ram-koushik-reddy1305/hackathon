@@ -1,0 +1,455 @@
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import {
+  DefaultChatTransport,
+  getToolOrDynamicToolName,
+  isToolUIPart,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  type UIMessage,
+} from "ai";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { isExplicitNo, isExplicitYes } from "@/agent/confirmation";
+import { api } from "@/lib/api";
+import { STATUS_LABEL, rupees } from "@/lib/format";
+import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
+import { CartTicket, OrderTicket, ProfileStrip } from "./side-panel";
+import { FINAL_STATUSES, type CartView, type OrderView, type PreviewView, type ProfileView } from "./types";
+
+const transport = new DefaultChatTransport({ api: "/api/chat" });
+const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order", "view_cart"]);
+
+interface Props {
+  userId: string;
+  name: string;
+  profile: ProfileView;
+  initialCart: CartView;
+  initialOrder: OrderView | null;
+  suggestions: string[];
+}
+
+function textOf(m: UIMessage): string {
+  return m.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+}
+
+function toolParts(m: UIMessage): ToolPartLike[] {
+  return m.parts.filter(isToolUIPart) as unknown as ToolPartLike[];
+}
+
+function nameOf(p: ToolPartLike): string {
+  return getToolOrDynamicToolName(p as never);
+}
+
+/** The conversation saved in this browser, or nothing (always nothing on the server). */
+function readSaved(key: string): UIMessage[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Confirmation ids of orders placed in a saved conversation. */
+function placedIn(messages: UIMessage[]): Set<string> {
+  const ids = new Set<string>();
+  for (const m of messages) {
+    for (const p of toolParts(m)) {
+      const out = outcomeOf(p);
+      if (nameOf(p) !== "place_order" || out?.kind !== "ok") continue;
+      const cid = (p.input as { confirmation_id?: string } | undefined)?.confirmation_id;
+      if (cid) ids.add(cid);
+    }
+  }
+  return ids;
+}
+
+/** Turns the chat API's error body into one readable sentence. */
+function friendlyError(e: Error): string {
+  try {
+    const body = JSON.parse(e.message);
+    if (body?.error?.message) return body.error.message;
+  } catch {}
+  if (/fetch|network/i.test(e.message)) return "The connection dropped.";
+  return "Something went wrong while Genie was replying.";
+}
+
+export function GenieChat({ userId, name, profile, initialCart, initialOrder, suggestions }: Props) {
+  const storageKey = `twiggy:genie:${userId}`;
+  const { messages, sendMessage, status, stop, error, regenerate, clearError, addToolApprovalResponse, setMessages } = useChat({
+    transport,
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+  });
+  const busy = status === "submitted" || status === "streaming";
+
+  const [cart, setCart] = useState<CartView>(initialCart);
+  const [order, setOrder] = useState<OrderView | null>(initialOrder);
+  const [text, setText] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  /** Orders already placed in the saved chat; only orders placed now get the stamp animation. */
+  const [placedAtLoad] = useState(() => placedIn(readSaved(storageKey)));
+
+  /* ---- keep the conversation across reloads (this browser only) ---- */
+  useEffect(() => {
+    const saved = readSaved(storageKey);
+    if (saved.length) setMessages(saved);
+  }, [storageKey, setMessages]);
+  useEffect(() => {
+    if (busy) return;
+    try {
+      if (messages.length) localStorage.setItem(storageKey, JSON.stringify(messages.slice(-80)));
+    } catch {}
+  }, [messages, busy, storageKey]);
+
+  /* ---- facts derived from the conversation ---- */
+  const derived = useMemo(() => {
+    const previews = new Map<string, PreviewView>();
+    const placed = new Map<string, { order_id: string; placed_at: string }>();
+    let lastPreviewId: string | null = null;
+    let lastPreviewMsg: string | null = null;
+    let lastOrderId: string | null = null;
+    let pending: ToolPartLike | null = null;
+    const cartSig: string[] = [];
+    for (const m of messages) {
+      for (const p of toolParts(m)) {
+        const n = nameOf(p);
+        const out = outcomeOf(p);
+        if (n === "preview_order" && out?.kind === "ok") {
+          const pv = out.data as unknown as PreviewView;
+          previews.set(pv.confirmation_id, pv);
+          lastPreviewId = pv.confirmation_id;
+          lastPreviewMsg = m.id;
+        }
+        if (n === "place_order") {
+          if (out?.kind === "ok") {
+            const o = out.data as unknown as OrderView;
+            const id = (p.input as { confirmation_id?: string })?.confirmation_id;
+            if (id) placed.set(id, { order_id: o.order_id, placed_at: o.placed_at });
+            lastOrderId = o.order_id;
+          }
+          if (p.state === "approval-requested" && !p.approval?.isAutomatic) pending = p;
+        }
+        if (CART_TOOLS.has(n) && p.state === "output-available") cartSig.push(p.toolCallId);
+      }
+    }
+    return { previews, placed, lastPreviewId, lastPreviewMsg, lastOrderId, pending, cartSig: cartSig.join(",") };
+  }, [messages]);
+
+  /* ---- live cart and order panel ---- */
+  const firstSig = useRef(derived.cartSig);
+  useEffect(() => {
+    if (derived.cartSig === firstSig.current) return;
+    firstSig.current = derived.cartSig;
+    api<CartView>("/api/cart").then(setCart).catch(() => {});
+  }, [derived.cartSig]);
+
+  useEffect(() => {
+    if (!derived.lastOrderId || derived.lastOrderId === order?.order_id) return;
+    api<OrderView>(`/api/orders/${derived.lastOrderId}`).then(setOrder).catch(() => {});
+  }, [derived.lastOrderId, order?.order_id]);
+
+  const trackingId = order && !FINAL_STATUSES.has(order.status) ? order.order_id : null;
+  useEffect(() => {
+    if (!trackingId) return;
+    const t = setInterval(() => {
+      api<OrderView>(`/api/orders/${trackingId}`).then(setOrder).catch(() => {});
+    }, 4000);
+    return () => clearInterval(t);
+  }, [trackingId]);
+
+  /* ---- scrolling: follow new content unless the user scrolled up ---- */
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTo({ top: el.scrollHeight });
+  }, [messages]);
+
+  /* ---- sending ---- */
+  const send = useCallback(
+    (raw: string) => {
+      const t = raw.trim();
+      if (!t || busy) return;
+      setNote(null);
+      if (error) clearError();
+      const pending = derived.pending;
+      if (pending?.approval) {
+        // A typed yes/no answers the approval card; anything else has to wait for it.
+        if (isExplicitYes(t)) addToolApprovalResponse({ id: pending.approval.id, approved: true });
+        else if (isExplicitNo(t)) addToolApprovalResponse({ id: pending.approval.id, approved: false, reason: "The user said no." });
+        else return setNote("Answer the confirmation above first: place the order or don't.");
+        setText("");
+        return;
+      }
+      sendMessage({ text: t });
+      setText("");
+      requestAnimationFrame(() => {
+        const el = scrollRef.current;
+        el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      });
+    },
+    [busy, error, clearError, derived.pending, addToolApprovalResponse, sendMessage],
+  );
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    send(text);
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send(text);
+    }
+  }
+
+  function newChat() {
+    stop();
+    setMessages([]);
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {}
+    inputRef.current?.focus();
+  }
+
+  const askChange = () => {
+    inputRef.current?.focus();
+    setNote("Tell Genie what to change, like \u201cmake the dosa two\u201d or \u201cswap it for something less spicy\u201d.");
+  };
+
+  /* ---- rendering ---- */
+  const lastIndex = messages.length - 1;
+  const panel = (
+    <div className="flex flex-col gap-5">
+      <ProfileStrip profile={profile} />
+      {order && <OrderTicket order={order} onChange={setOrder} />}
+      {(!order || FINAL_STATUSES.has(order.status) || cart.lines.length > 0) && <CartTicket cart={cart} />}
+    </div>
+  );
+
+  return (
+    <div className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 lg:grid-cols-[minmax(0,1fr)_23rem]">
+      <section aria-label="Chat with Genie" className="flex min-h-0 flex-col lg:border-r lg:border-steel">
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2 sm:px-6">
+          <div>
+            <h1 className="text-xl font-bold">Genie</h1>
+            <p className="text-sm text-muted">Orders through Twiggy&rsquo;s MCP server, with the same checks any assistant gets.</p>
+          </div>
+          {messages.length > 0 && (
+            <button type="button" onClick={newChat} className="shrink-0 rounded-md px-3 py-1.5 text-sm font-medium text-muted hover:bg-paper hover:text-ink">
+              New chat
+            </button>
+          )}
+        </div>
+
+        <div
+          ref={scrollRef}
+          className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 [mask-image:linear-gradient(to_bottom,transparent,black_1.25rem)] sm:px-6"
+          aria-live="polite"
+          aria-busy={busy}
+        >
+          {messages.length === 0 ? (
+            <Welcome name={name} suggestions={suggestions} onPick={send} />
+          ) : (
+            <ol className="flex flex-col gap-5 pt-2">
+              {messages.map((m, i) =>
+                m.role === "user" ? (
+                  <li key={m.id} className="flex justify-end">
+                    <p className="max-w-[85%] rounded-2xl rounded-br-md bg-leaf px-4 py-2 whitespace-pre-wrap text-paper">{textOf(m)}</p>
+                  </li>
+                ) : (
+                  <li key={m.id} className="flex max-w-[95%] flex-col gap-1">
+                    {m.parts.map((p, j) => {
+                      if (p.type === "text") return p.text.trim() ? <Markdown key={j} text={p.text} /> : null;
+                      if (!isToolUIPart(p)) return null;
+                      const part = p as unknown as ToolPartLike;
+                      const n = nameOf(part);
+                      const out = outcomeOf(part);
+
+                      if (n === "ask_user") {
+                        const inp = part.input as { question?: string; options?: string[] } | undefined;
+                        if (!inp?.question || !inp.options) return null;
+                        const next = messages[i + 1];
+                        return (
+                          <AskCard
+                            key={part.toolCallId}
+                            question={inp.question}
+                            options={inp.options}
+                            answer={next && next.role === "user" ? textOf(next) : null}
+                            onPick={send}
+                          />
+                        );
+                      }
+
+                      if (n === "preview_order" && out?.kind === "ok") {
+                        const pv = out.data as unknown as PreviewView;
+                        const placed = derived.placed.get(pv.confirmation_id) ?? null;
+                        return (
+                          <PreviewTicket
+                            key={part.toolCallId}
+                            preview={pv}
+                            placed={placed}
+                            freshStamp={!!placed && !placedAtLoad.has(pv.confirmation_id)}
+                          />
+                        );
+                      }
+
+                      if (n === "place_order") {
+                        const cid = (part.input as { confirmation_id?: string } | undefined)?.confirmation_id;
+                        const pv = cid ? derived.previews.get(cid) : undefined;
+                        if (part.state === "approval-requested" && !part.approval?.isAutomatic) {
+                          return (
+                            <ApprovalCard
+                              key={part.toolCallId}
+                              total={pv?.total}
+                              restaurant={pv?.restaurant.name}
+                              reason={part.approval?.requestReason}
+                              onDecide={(approved) =>
+                                addToolApprovalResponse({ id: part.approval!.id, approved, ...(approved ? {} : { reason: "The user chose not to place it." }) })
+                              }
+                            />
+                          );
+                        }
+                        if (part.state === "output-denied") {
+                          return part.approval?.isAutomatic ? (
+                            <HeldRow key={part.toolCallId} reason={part.approval.reason} />
+                          ) : (
+                            <p key={part.toolCallId} className="px-2 py-1 text-[0.9rem] text-muted">
+                              You chose not to place this order.
+                            </p>
+                          );
+                        }
+                        if (part.state === "approval-requested" || part.state === "approval-responded") {
+                          return (
+                            <p key={part.toolCallId} className="flex items-center gap-2 px-2 py-1 text-[0.9rem] text-muted">
+                              <span className="spinner" aria-hidden /> Checking your confirmation…
+                            </p>
+                          );
+                        }
+                      }
+
+                      return <ToolRow key={part.toolCallId} part={part} name={n} />;
+                    })}
+                    {i === lastIndex && !busy && m.id === derived.lastPreviewMsg && derived.lastPreviewId && !derived.placed.has(derived.lastPreviewId) && !derived.pending && (
+                      <BillActions preview={derived.previews.get(derived.lastPreviewId)!} onConfirm={send} onChange={askChange} />
+                    )}
+                    {i === lastIndex && busy && <Typing />}
+                  </li>
+                ),
+              )}
+              {status === "submitted" && messages[lastIndex]?.role === "user" && (
+                <li>
+                  <Typing />
+                </li>
+              )}
+            </ol>
+          )}
+        </div>
+
+        {/* Mobile: the cart and order panel folds above the composer. */}
+        <div className="border-t border-steel bg-counter lg:hidden">
+          <button
+            type="button"
+            onClick={() => setPanelOpen((o) => !o)}
+            aria-expanded={panelOpen}
+            className="flex w-full items-center justify-between px-4 py-2 text-[0.95rem]"
+          >
+            <span>
+              {order && !FINAL_STATUSES.has(order.status)
+                ? `Order: ${STATUS_LABEL[order.status]}`
+                : cart.lines.length
+                  ? `Cart: ${cart.item_count} ${cart.item_count === 1 ? "item" : "items"}, ${rupees(cart.total)}`
+                  : "Cart is empty"}
+            </span>
+            <span className="text-sm font-medium text-leaf">{panelOpen ? "Hide" : "Show"}</span>
+          </button>
+          {panelOpen && <div className="max-h-[55dvh] overflow-y-auto px-4 pb-4">{panel}</div>}
+        </div>
+
+        <form onSubmit={onSubmit} className="border-t border-steel bg-paper px-4 pt-3 pb-3 sm:px-6">
+          {error && (
+            <div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border-l-4 border-chili bg-chili-tint px-3 py-2 text-[0.95rem] text-chili">
+              <span>Genie couldn&rsquo;t reply. {friendlyError(error)}</span>
+              <button type="button" onClick={() => regenerate()} className="font-semibold underline-offset-2 hover:underline">
+                Try again
+              </button>
+            </div>
+          )}
+          {note && <p className="mb-2 text-sm text-muted">{note}</p>}
+          <div className="flex items-end gap-2 rounded-xl border border-ink/20 bg-paper py-1.5 pr-1.5 pl-3 focus-within:border-leaf focus-within:ring-2 focus-within:ring-leaf/15">
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                e.target.style.height = "auto";
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+              }}
+              onKeyDown={onKeyDown}
+              placeholder={derived.pending ? "Type yes or no" : "Ask for food, e.g. \u201cpaneer roll under \u20b9250\u201d"}
+              aria-label="Message Genie"
+              className="max-h-40 min-h-7 flex-1 resize-none bg-transparent py-1.5 leading-6 outline-none placeholder:text-muted/70"
+            />
+            {busy ? (
+              <button type="button" onClick={() => stop()} aria-label="Stop Genie" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-ink text-paper hover:bg-ink/85">
+                <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden>
+                  <rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                type="submit"
+                aria-label="Send"
+                disabled={!text.trim()}
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-leaf text-paper hover:bg-leaf-deep disabled:bg-steel disabled:text-muted"
+              >
+                <svg viewBox="0 0 16 16" className="size-4" aria-hidden>
+                  <path d="M8 13V3.5M3.8 7.6 8 3.4l4.2 4.2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+
+      <aside aria-label="Cart and order" className="hidden min-h-0 overflow-y-auto px-6 py-5 lg:block">
+        {panel}
+      </aside>
+    </div>
+  );
+}
+
+function Welcome({ name, suggestions, onPick }: { name: string; suggestions: string[]; onPick: (s: string) => void }) {
+  return (
+    <div className="flex h-full flex-col justify-end gap-4 pb-2 sm:justify-center">
+      <p className="text-2xl font-semibold sm:text-3xl">Hi {name.split(" ")[0]}. What are you in the mood for?</p>
+      <div className="flex flex-wrap gap-2">
+        {suggestions.map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => onPick(s)}
+            className="rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-left text-[0.95rem] hover:border-leaf hover:text-leaf"
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+      <p className="max-w-prose text-sm text-muted">
+        Genie only shows dishes that fit your profile, and nothing is ordered until you say yes to the bill.
+      </p>
+    </div>
+  );
+}
+
+function Typing() {
+  return (
+    <span className="flex items-center gap-2 px-2 py-1 text-[0.9rem] text-muted" role="status">
+      <span className="spinner" aria-hidden /> Genie is working…
+    </span>
+  );
+}
