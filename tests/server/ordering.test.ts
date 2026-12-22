@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import type { Dish } from "@/domain/types";
+import type { Ctx } from "@/server/context";
+import { ops } from "@/server/operations";
+import { at, newUser } from "../helpers";
+
+/** Find a dish matching a predicate in an open (10:00-23:00) restaurant in the user's city. */
+function pick(ctx: Ctx, pred: (d: Dish) => boolean, sameRestaurantAs?: string): Dish {
+  const d = [...ctx.catalog.dishById.values()].find((x) => {
+    const r = ctx.catalog.restaurantById.get(x.restaurantId)!;
+    return (
+      r.city === ctx.profile.city &&
+      r.isOpen &&
+      r.openHours === "10:00-23:00" &&
+      (!sameRestaurantAs || r.id === sameRestaurantAs) &&
+      pred(x)
+    );
+  });
+  if (!d) throw new Error("no dish matches");
+  return d;
+}
+
+const expectCode = async (p: Promise<unknown>, code: string) => expect(p).rejects.toMatchObject({ code });
+
+describe("cart guardrails (enforced by the server, whatever the agent asks)", () => {
+  it("refuses allergens, diet breaks, closed restaurants, bad ids and silly quantities", async () => {
+    const ctx = await newUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
+    const peanut = pick(ctx, (d) => d.allergens.includes("peanut") && d.vegType === "veg");
+    const meat = pick(ctx, (d) => d.vegType === "nonveg");
+    const brownie = pick(ctx, (d) => d.name.startsWith("Chocolate Brownie"));
+    const closed = [...ctx.catalog.dishById.values()].find((d) => d.restaurantId === "R013" && d.vegType === "veg")!;
+    const add = (dish_id: string, quantity = 1) => ops.add_to_cart.run(ctx, { dish_id, quantity, replace_cart: false });
+
+    await expectCode(add(peanut.id), "ALLERGEN_CONFLICT");
+    await expectCode(add(meat.id), "DIET_VIOLATION");
+    await expectCode(add(brownie.id), "DIET_VIOLATION");
+    await expectCode(add(closed.id), "RESTAURANT_CLOSED");
+    await expectCode(add("D9999"), "NOT_FOUND");
+    expect(() => ops.add_to_cart.input.parse({ dish_id: "D0001", quantity: 21 })).toThrow();
+    expect((await ops.view_cart.run(ctx)).lines).toHaveLength(0);
+  });
+
+  it("keeps one restaurant per cart unless the user agrees to replace it", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Pune" });
+    const a = pick(ctx, () => true);
+    const b = pick(ctx, (d) => d.restaurantId !== a.restaurantId);
+    await ops.add_to_cart.run(ctx, { dish_id: a.id, quantity: 1, replace_cart: false });
+    await expectCode(ops.add_to_cart.run(ctx, { dish_id: b.id, quantity: 1, replace_cart: false }), "CART_RESTAURANT_MISMATCH");
+    const cart = await ops.add_to_cart.run(ctx, { dish_id: b.id, quantity: 1, replace_cart: true });
+    expect(cart.lines.map((l) => l.dish_id)).toEqual([b.id]);
+  });
+
+  it("supports 'make it two' and removing a dish", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Chennai" });
+    const a = pick(ctx, () => true);
+    await ops.add_to_cart.run(ctx, { dish_id: a.id, quantity: 1, replace_cart: false });
+    expect((await ops.update_cart_item.run(ctx, { dish_id: a.id, quantity: 2 })).lines[0].quantity).toBe(2);
+    expect((await ops.update_cart_item.run(ctx, { dish_id: a.id, quantity: 0 })).lines).toHaveLength(0);
+  });
+});
+
+describe("preview -> confirm -> place", () => {
+  it("places exactly one order for a confirmed preview, and retries return the same order", async () => {
+    const ctx = await newUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 2000 });
+    const dish = pick(ctx, (d) => d.vegType === "veg" && !d.allergens.includes("peanut") && d.price < 400);
+    await ops.add_to_cart.run(ctx, { dish_id: dish.id, quantity: 2, replace_cart: false });
+
+    const preview = await ops.preview_order.run(ctx);
+    expect(preview.confirmation_id).toMatch(/^cnf_/);
+    expect(preview.total).toBe(dish.price * 2);
+    expect(preview.warnings).toEqual([]);
+
+    const order = await ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: [] });
+    expect(order).toMatchObject({ status: "PLACED", total: dish.price * 2, already_placed: false });
+    expect((await ops.view_cart.run(ctx)).lines).toHaveLength(0);
+
+    const retry = await ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: [] });
+    expect(retry).toMatchObject({ order_id: order.order_id, already_placed: true });
+    expect((await ops.list_orders.run(ctx, { limit: 10 })).orders).toHaveLength(1);
+  });
+
+  it("cannot place without a confirmation id, with a forged one, or after the cart changed", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Mumbai", budget: 5000 });
+    const a = pick(ctx, () => true);
+    await ops.add_to_cart.run(ctx, { dish_id: a.id, quantity: 1, replace_cart: false });
+    const { placeOrder } = await import("@/server/checkout");
+    await expectCode(placeOrder(ctx, {}), "CONFIRMATION_REQUIRED");
+    await expectCode(ops.place_order.run(ctx, { confirmation_id: "cnf_made_up", acknowledge: [] }), "CONFIRMATION_NOT_FOUND");
+
+    const preview = await ops.preview_order.run(ctx);
+    await ops.update_cart_item.run(ctx, { dish_id: a.id, quantity: 3 });
+    await expectCode(ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: [] }), "CART_CHANGED_SINCE_PREVIEW");
+  });
+
+  it("expires previews after 10 minutes", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Delhi", budget: 5000 });
+    await ops.add_to_cart.run(ctx, { dish_id: pick(ctx, () => true).id, quantity: 1, replace_cart: false });
+    const preview = await ops.preview_order.run(ctx);
+    await expectCode(ops.place_order.run(at(ctx, 11), { confirmation_id: preview.confirmation_id, acknowledge: [] }), "CONFIRMATION_EXPIRED");
+  });
+
+  it("asks again above ₹2,000 and over budget: each warning must be acknowledged", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Hyderabad", budget: 400 });
+    const pricey = pick(ctx, (d) => d.price >= 250);
+    await ops.add_to_cart.run(ctx, { dish_id: pricey.id, quantity: 10, replace_cart: false });
+    const preview = await ops.preview_order.run(ctx);
+    expect(preview.total).toBeGreaterThan(2000);
+    expect(preview.requires_acknowledgement).toEqual(["OVER_BUDGET", "HIGH_VALUE"]);
+    expect(preview.next_step).toMatch(/acknowledge/);
+
+    await expect(ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: ["OVER_BUDGET"] })).rejects.toMatchObject({
+      code: "ACKNOWLEDGEMENT_REQUIRED",
+      details: { required: ["HIGH_VALUE"] },
+    });
+    const order = await ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: ["OVER_BUDGET", "HIGH_VALUE"] });
+    expect(order.status).toBe("PLACED");
+  });
+
+  it("keeps users apart: another user can't use my confirmation id or see my order", async () => {
+    const me = await newUser({ diet: "nonveg", city: "Pune", budget: 5000 });
+    const other = await newUser({ diet: "nonveg", city: "Pune", budget: 5000 });
+    await ops.add_to_cart.run(me, { dish_id: pick(me, () => true).id, quantity: 1, replace_cart: false });
+    const preview = await ops.preview_order.run(me);
+    await expectCode(ops.place_order.run(other, { confirmation_id: preview.confirmation_id, acknowledge: [] }), "CONFIRMATION_NOT_FOUND");
+    const order = await ops.place_order.run(me, { confirmation_id: preview.confirmation_id, acknowledge: [] });
+    await expectCode(ops.track_order.run(other, { order_id: order.order_id }), "NOT_FOUND");
+    await expectCode(ops.cancel_order.run(other, { order_id: order.order_id }), "NOT_FOUND");
+  });
+});
+
+describe("tracking and cancelling", () => {
+  it("moves through the lifecycle and can be cancelled only before cooking", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Chennai", budget: 5000 });
+    const dish = pick(ctx, () => true);
+    await ops.add_to_cart.run(ctx, { dish_id: dish.id, quantity: 1, replace_cart: false });
+    const order = await ops.place_order.run(ctx, { confirmation_id: (await ops.preview_order.run(ctx)).confirmation_id, acknowledge: [] });
+
+    expect((await ops.track_order.run(at(ctx, 1.5), { order_id: order.order_id })).status).toBe("ACCEPTED");
+    expect((await ops.track_order.run(at(ctx, 3), { order_id: order.order_id })).status).toBe("PREPARING");
+    expect((await ops.track_order.run(at(ctx, order.eta_minutes + 1), { order_id: order.order_id })).status).toBe("DELIVERED");
+    await expectCode(ops.cancel_order.run(at(ctx, 3), { order_id: order.order_id }), "CANCEL_NOT_ALLOWED");
+
+    await ops.add_to_cart.run(ctx, { dish_id: dish.id, quantity: 1, replace_cart: false });
+    const second = await ops.place_order.run(ctx, { confirmation_id: (await ops.preview_order.run(ctx)).confirmation_id, acknowledge: [] });
+    const cancelled = await ops.cancel_order.run(at(ctx, 0.5), { order_id: second.order_id, reason: "changed my mind" });
+    expect(cancelled).toMatchObject({ status: "CANCELLED", can_cancel: false });
+  });
+
+  it("schedules orders from a restaurant that opens later (18:00-02:00 at noon)", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Bengaluru", budget: 5000 });
+    const late = [...ctx.catalog.dishById.values()].find((d) => d.restaurantId === "R010")!;
+    await ops.add_to_cart.run(ctx, { dish_id: late.id, quantity: 1, replace_cart: false });
+    const preview = await ops.preview_order.run(ctx);
+    expect(preview.scheduled_for).toBe(new Date("2026-12-22T18:00:00+05:30").toISOString());
+    expect(preview.eta_minutes).toBeGreaterThan(360);
+    const order = await ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: [] });
+    expect((await ops.track_order.run(at(ctx, 60), { order_id: order.order_id })).status).toBe("PLACED");
+  });
+});
