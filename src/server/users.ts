@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { user } from "@/db/schema";
+import { account, user } from "@/db/schema";
+import { DEMO_LOGIN } from "@/lib/demo";
 import { TwiggyError } from "@/domain/errors";
 import { normalizeCity } from "@/domain/places";
 import { DIETS } from "@/domain/types";
@@ -44,4 +47,35 @@ export async function createEvalUser(db: Db, body: unknown) {
   });
   const { token } = await createToken(db, userId, "eval token");
   return { userId, token };
+}
+
+/**
+ * The demo login from the README: Asha in Bengaluru, vegetarian, allergic to
+ * peanuts, ₹600 per order. Runs on every deploy; the profile is reset each time
+ * so every judge starts from the same rules.
+ */
+export async function ensureDemoAccount(db: Db): Promise<"created" | "reset"> {
+  const [existing] = await db.select({ id: user.id }).from(user).where(eq(user.email, DEMO_LOGIN.email)).limit(1);
+  let userId = existing?.id;
+  if (!userId) {
+    userId = await createUserRow(db, "Asha", DEMO_LOGIN.email);
+    // The same rows Better Auth writes for an email sign-up: a "credential" account holding the scrypt hash.
+    await db.insert(account).values({
+      id: `acc_${randomBytes(9).toString("base64url")}`,
+      accountId: userId,
+      providerId: "credential",
+      userId,
+      password: await hashPassword(DEMO_LOGIN.password),
+    });
+  }
+  await saveProfile(db, userId, {
+    displayName: "Asha",
+    city: "Bengaluru",
+    locality: "Indiranagar",
+    addressLine: "12th Main, near the metro",
+    diet: "veg",
+    allergens: ["peanut"],
+    budget: 600,
+  });
+  return existing ? "reset" : "created";
 }

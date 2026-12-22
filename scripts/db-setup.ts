@@ -11,6 +11,7 @@
 import type { Db } from "../src/db/client";
 import { seedCatalog } from "../src/db/seed";
 import * as schema from "../src/db/schema";
+import { ensureDemoAccount } from "../src/server/users";
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -34,6 +35,7 @@ async function main() {
   }
   const report = await seedCatalog(db);
   console.log(`${report.flaggedDescriptions.length} restaurant descriptions had injected instructions removed.`);
+  console.log(`Demo account ${await ensureDemoAccount(db)}.`);
 }
 
 main().catch((err) => {
