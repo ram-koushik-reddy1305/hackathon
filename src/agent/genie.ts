@@ -61,7 +61,8 @@ export function createGenieAgent(opts: { model: LanguageModel; mcpTools: ToolSet
     tools: { ...opts.mcpTools, ask_user: askUser },
     // Stop after a clarifying question (wait for the user), or after 12 steps at most.
     stopWhen: [isStepCount(12), hasToolCall("ask_user")],
-    maxRetries: 1,
+    // No same-model retries: the model chain moves to the next model instead (see model.ts).
+    maxRetries: 0,
     // Ordering food needs little deliberation, and Gemini's default thinking level
     // made each step slow enough to hit the 60 s function limit. Every flash model
     // in the fallback chain supports "low".

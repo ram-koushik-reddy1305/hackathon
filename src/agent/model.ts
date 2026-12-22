@@ -1,18 +1,53 @@
 import { google } from "@ai-sdk/google";
-import { APICallError, type LanguageModelV4 } from "@ai-sdk/provider";
+import { APICallError, type LanguageModelV4, type LanguageModelV4CallOptions, type LanguageModelV4StreamPart } from "@ai-sdk/provider";
 
 /**
- * Free-tier Gemini models have small per-minute limits, and each model has its
- * own quota. So Genie uses a chain: if one model is rate-limited, overloaded or
- * not offered to this API key, the same request goes to the next. Order is set
- * by GENIE_MODELS.
+ * Genie runs on free-tier Gemini, which is fast when it answers and erratic when
+ * it doesn't. Measured from GitHub Actions on 22 Dec 2026 (scripts/diagnose.ts):
+ *
+ *   gemini-3.5-flash-lite          plain 2-3 s, with a tool call 5-7 s
+ *   gemini-3.1-flash-lite-preview  plain 0.4-0.6 s, with a tool call 2-4 s
+ *   gemini-3.6-flash               503 "high demand"
+ *   gemini-3.8-flash               503 "high demand", or 80-97 s for a tool call
+ *
+ * So the chain is ordered by measured speed, every attempt has a deadline for
+ * its first real output, and a model that fails sits out for two minutes so
+ * the next steps of the same conversation don't wait on it again.
+ * GENIE_MODELS overrides the order without a deploy.
  */
-export const DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite-preview"];
+export const DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.6-flash", "gemini-3.8-flash"];
 
-/** Worth trying the next model: rate limits, outages, and models this key can't use (404). */
+export interface FallbackOptions {
+  /** How long a streaming attempt may take to produce its first output. */
+  firstOutputMs?: number;
+  /** How long a non-streaming attempt may take in total. */
+  generateMs?: number;
+  /** How long a failed model is skipped. */
+  cooldownMs?: number;
+}
+
+export class NoAnswerInTime extends Error {
+  constructor(modelId: string, ms: number) {
+    super(`${modelId} gave no answer within ${ms} ms`);
+  }
+}
+
+/** Worth trying the next model: rate limits, outages, models this key can't use (404), and deadlines. */
 export function isRetryable(e: unknown): boolean {
+  if (e instanceof NoAnswerInTime) return true;
   if (APICallError.isInstance(e)) return e.statusCode === 429 || e.statusCode === 404 || (e.statusCode ?? 0) >= 500 || e.isRetryable;
-  return /RESOURCE_EXHAUSTED|rate limit|overloaded|NOT_FOUND|503|429|404/i.test(String(e));
+  return /RESOURCE_EXHAUSTED|UNAVAILABLE|high demand|rate limit|overloaded|NOT_FOUND|503|429|404/i.test(String(e));
+}
+
+function deadline<T>(work: Promise<T>, ms: number, modelId: string, onTimeout: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      onTimeout();
+      reject(new NoAnswerInTime(modelId, ms));
+    }, ms);
+  });
+  return Promise.race([work, expired]).finally(() => clearTimeout(timer));
 }
 
 export interface FallbackModel extends LanguageModelV4 {
@@ -20,34 +55,94 @@ export interface FallbackModel extends LanguageModelV4 {
   lastModelId(): string | null;
 }
 
-/** A model that tries each model in turn when the previous one is rate-limited or down. */
-export function withFallback(models: LanguageModelV4[]): FallbackModel {
+/** Shared across requests in one server instance: which models are sitting out, and until when. */
+const coolingUntil = new Map<string, number>();
+
+/** A model that tries each model in turn when the previous one is rate-limited, down or too slow. */
+export function withFallback(models: LanguageModelV4[], opts: FallbackOptions = {}): FallbackModel {
   if (models.length === 0) throw new Error("withFallback needs at least one model");
+  const { firstOutputMs = 12_000, generateMs = 30_000, cooldownMs = 120_000 } = opts;
   const [first] = models;
   let used: string | null = null;
-  async function attempt<T>(run: (m: LanguageModelV4) => PromiseLike<T>): Promise<T> {
+
+  async function attempt<T>(
+    options: LanguageModelV4CallOptions,
+    run: (m: LanguageModelV4, options: LanguageModelV4CallOptions, abort: () => void) => Promise<T>,
+  ): Promise<T> {
+    const now = Date.now();
+    const ready = models.filter((m) => (coolingUntil.get(m.modelId) ?? 0) <= now);
+    const resting = models.filter((m) => (coolingUntil.get(m.modelId) ?? 0) > now);
     let last: unknown;
-    for (const m of models) {
+    for (const m of [...ready, ...resting]) {
+      const controller = new AbortController();
+      const signal = options.abortSignal ? AbortSignal.any([options.abortSignal, controller.signal]) : controller.signal;
       try {
-        const result = await run(m);
+        const result = await run(m, { ...options, abortSignal: signal }, () => controller.abort());
         used = m.modelId;
+        coolingUntil.delete(m.modelId);
         return result;
       } catch (e) {
-        last = e;
+        if (options.abortSignal?.aborted) throw e; // the caller gave up; don't start another model
         if (!isRetryable(e)) throw e;
-        console.warn(`[genie] ${m.modelId} unavailable (${APICallError.isInstance(e) ? e.statusCode : "error"}); trying the next model`);
+        last = e;
+        coolingUntil.set(m.modelId, Date.now() + cooldownMs);
+        console.warn(`[genie] ${m.modelId} skipped: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
       }
     }
     throw last;
   }
+
   return {
     specificationVersion: "v4",
     provider: first.provider,
     modelId: models.map((m) => m.modelId).join(" > "),
     supportedUrls: first.supportedUrls,
-    doGenerate: (options) => attempt((m) => m.doGenerate(options)),
-    doStream: (options) => attempt((m) => m.doStream(options)),
     lastModelId: () => used,
+
+    doGenerate: (options) => attempt(options, (m, o, abort) => deadline(Promise.resolve(m.doGenerate(o)), generateMs, m.modelId, abort)),
+
+    doStream: (options) =>
+      attempt(options, async (m, o, abort) => {
+        const result = await deadline(Promise.resolve(m.doStream(o)), firstOutputMs, m.modelId, abort);
+        // A request can be accepted and then never answered. Wait for the first real
+        // output ("stream-start" comes before the model says anything) so a stalled
+        // model can still be swapped for the next one.
+        const reader = result.stream.getReader();
+        const held: LanguageModelV4StreamPart[] = [];
+        let finished = false;
+        await deadline(
+          (async () => {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) {
+                finished = true;
+                return;
+              }
+              if (value.type === "error") throw value.error;
+              held.push(value);
+              if (value.type !== "stream-start") return;
+            }
+          })(),
+          firstOutputMs,
+          m.modelId,
+          abort,
+        );
+        const stream = new ReadableStream<LanguageModelV4StreamPart>({
+          start(controller) {
+            for (const part of held) controller.enqueue(part);
+            if (finished) controller.close();
+          },
+          async pull(controller) {
+            const { done, value } = await reader.read();
+            if (done) controller.close();
+            else controller.enqueue(value);
+          },
+          cancel(reason) {
+            return reader.cancel(reason);
+          },
+        });
+        return { ...result, stream };
+      }),
   };
 }
 
@@ -58,4 +153,9 @@ export function modelIds(): string[] {
 
 export function genieModel(): FallbackModel {
   return withFallback(modelIds().map((id) => google(id) as unknown as LanguageModelV4));
+}
+
+/** For tests: forget which models are sitting out. */
+export function resetModelCooldowns() {
+  coolingUntil.clear();
 }
