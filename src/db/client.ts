@@ -21,11 +21,17 @@ export function getDb(): Promise<Db> {
   return dbPromise;
 }
 
+const shared = globalThis as { __twiggyLocalDb?: Promise<Db> };
+
 async function createDb(): Promise<Db> {
   const url = process.env.DATABASE_URL;
   if (url) return drizzleNeon(neon(url), { schema }) as unknown as Db;
-  const { createLocalDb } = await import("./local");
-  return createLocalDb(process.env.PGLITE_DIR ?? ".pglite");
+  // One embedded database per process. Next.js loads route handlers and pages as
+  // separate bundles, each with its own copy of this module, and two PGlite
+  // instances on the same folder don't see each other's writes (a session created
+  // by /api/auth would be invisible to the pages).
+  shared.__twiggyLocalDb ??= import("./local").then(({ createLocalDb }) => createLocalDb(process.env.PGLITE_DIR ?? ".pglite"));
+  return shared.__twiggyLocalDb;
 }
 
 /** For tests: swap in a specific database instance. */
