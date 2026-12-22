@@ -145,6 +145,19 @@ The plan moved up a day, so Genie and every page landed today. Read in this orde
     takes over, and a failed model sits out for two minutes. Result: a full turn in under 10 s, checked
     after every deploy by the smoke test. *This is my "one eval failure and what changed" story.*
 
+11. **You found this one on the live site: a prompt disappeared after visiting Orders and coming back.**
+    Two causes, both from Next.js 16 keeping pages you leave alive but hidden (Cache Components wraps
+    them in React's `<Activity>`), which re-runs their effects when you return. First, `useChat` stops
+    a chat it owns when its effects clean up, so leaving mid-reply cancelled Genie's answer. Second, my
+    "restore the saved chat" effect ran again on the way back and replaced the live conversation with
+    the older copy in storage. Fix: the conversation now lives outside the page
+    (`src/components/genie/conversation.ts`), one per user per tab, so it keeps streaming while you're
+    away; it's restored from storage once, after a full reload, and saved whenever a reply finishes,
+    even while you're on another page. The server also drops tool calls left without a result by an
+    interrupted reply (`src/agent/history.ts`), because the model API would reject the whole history.
+    *Reproduced first with a browser script that sends a prompt, opens Orders while a scripted reply is
+    in flight, and comes back; the same script proves the fix.*
+
 ## 8. Questions you should be able to answer
 
 1. **How does the server know who's calling?** A bearer token (`twg_...`, looked up by its SHA-256
@@ -169,3 +182,6 @@ The plan moved up a day, so Genie and every page landed today. Read in this orde
    latest user message, sent after that preview, is an explicit yes. Two independent locks.
 10. **What happens when Gemini is overloaded?** The chain moves to the next model within 12 s, and the
     failed model sits out for two minutes. The model that answered is reported with every reply.
+11. **Where does Genie's conversation live?** In memory for this browser tab (it survives moving between
+    pages, and a reply keeps streaming while you're elsewhere), with a copy in this browser's storage for
+    reloads. Logging out clears it. It isn't stored on the server yet.

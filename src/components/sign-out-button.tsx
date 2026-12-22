@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 import { authClient } from "@/lib/auth-client";
+import { forgetAllConversations } from "@/lib/genie-storage";
 
 export function SignOutButton() {
   const [pending, start] = useTransition();
@@ -12,6 +13,7 @@ export function SignOutButton() {
       onClick={() =>
         start(async () => {
           await authClient.signOut();
+          forgetAllConversations();
           // Full page load so no page cached for the signed-in user survives.
           // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- auth changed: drop every cached page
           window.location.assign("/");

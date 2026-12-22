@@ -1,22 +1,17 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import {
-  DefaultChatTransport,
-  getToolOrDynamicToolName,
-  isToolUIPart,
-  lastAssistantMessageIsCompleteWithApprovalResponses,
-  type UIMessage,
-} from "ai";
+import { getToolOrDynamicToolName, isToolUIPart, type UIMessage } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { isExplicitNo, isExplicitYes } from "@/agent/confirmation";
 import { api } from "@/lib/api";
 import { STATUS_LABEL, rupees } from "@/lib/format";
+import { forgetConversation, readSavedConversation, saveConversation } from "@/lib/genie-storage";
+import { conversationFor, isRestored, restoreOnce, settledMessages } from "./conversation";
 import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
 import { CartTicket, OrderTicket, ProfileStrip } from "./side-panel";
 import { FINAL_STATUSES, type CartView, type OrderView, type PreviewView, type ProfileView } from "./types";
 
-const transport = new DefaultChatTransport({ api: "/api/chat" });
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order", "view_cart"]);
 
 interface Props {
@@ -38,17 +33,6 @@ function toolParts(m: UIMessage): ToolPartLike[] {
 
 function nameOf(p: ToolPartLike): string {
   return getToolOrDynamicToolName(p as never);
-}
-
-/** The conversation saved in this browser, or nothing (always nothing on the server). */
-function readSaved(key: string): UIMessage[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-    return Array.isArray(saved) ? saved : [];
-  } catch {
-    return [];
-  }
 }
 
 /** Confirmation ids of orders placed in a saved conversation. */
@@ -76,11 +60,9 @@ function friendlyError(e: Error): string {
 }
 
 export function GenieChat({ userId, name, profile, initialCart, initialOrder, suggestions }: Props) {
-  const storageKey = `twiggy:genie:${userId}`;
-  const { messages, sendMessage, status, stop, error, regenerate, clearError, addToolApprovalResponse, setMessages } = useChat({
-    transport,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-  });
+  // The conversation outlives this page: see conversation.ts for why.
+  const [chat] = useState(() => conversationFor(userId));
+  const { messages, sendMessage, status, stop, error, regenerate, clearError, addToolApprovalResponse, setMessages } = useChat({ chat });
   const busy = status === "submitted" || status === "streaming";
 
   const [cart, setCart] = useState<CartView>(initialCart);
@@ -91,19 +73,19 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   /** Orders already placed in the saved chat; only orders placed now get the stamp animation. */
-  const [placedAtLoad] = useState(() => placedIn(readSaved(storageKey)));
+  const [placedAtLoad] = useState(() => placedIn(readSavedConversation(userId)));
 
   /* ---- keep the conversation across reloads (this browser only) ---- */
+  // Effects re-run each time you come back to this page; restoring is guarded to happen once.
+  useEffect(() => restoreOnce(userId, chat), [userId, chat]);
   useEffect(() => {
-    const saved = readSaved(storageKey);
-    if (saved.length) setMessages(saved);
-  }, [storageKey, setMessages]);
+    if (isRestored(chat)) saveConversation(userId, settledMessages(messages, busy));
+  }, [messages, busy, chat, userId]);
+
+  // Coming back from another page: the cart may have changed there (or in another assistant).
   useEffect(() => {
-    if (busy) return;
-    try {
-      if (messages.length) localStorage.setItem(storageKey, JSON.stringify(messages.slice(-80)));
-    } catch {}
-  }, [messages, busy, storageKey]);
+    api<CartView>("/api/cart").then(setCart).catch(() => {});
+  }, []);
 
   /* ---- facts derived from the conversation ---- */
   const derived = useMemo(() => {
@@ -209,9 +191,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
   function newChat() {
     stop();
     setMessages([]);
-    try {
-      localStorage.removeItem(storageKey);
-    } catch {}
+    forgetConversation(userId);
     inputRef.current?.focus();
   }
 

@@ -1,7 +1,8 @@
 import { createMCPClient } from "@ai-sdk/mcp";
-import { createAgentUIStreamResponse, type ToolSet } from "ai";
+import { createAgentUIStreamResponse, type ToolSet, type UIMessage } from "ai";
 import { getDb } from "@/db/client";
 import { createGenieAgent } from "@/agent/genie";
+import { withoutUnfinishedToolCalls } from "@/agent/history";
 import { genieModel } from "@/agent/model";
 import { authenticate, errorResponse, readJson } from "@/server/http";
 import { requireProfile } from "@/server/profiles";
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   try {
     const userId = await authenticate(req);
     const profile = await requireProfile(await getDb(), userId);
-    const { messages } = (await readJson(req)) as { messages: unknown[] };
+    const { messages } = (await readJson(req)) as { messages: UIMessage[] };
 
     mcp = await createMCPClient({
       transport: {
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
     });
     return await createAgentUIStreamResponse({
       agent,
-      uiMessages: messages,
+      uiMessages: withoutUnfinishedToolCalls(messages),
       // End the turn cleanly before the platform's 60 s limit cuts the stream.
       timeout: { totalMs: 50_000, toolMs: 15_000 },
       sendReasoning: false,
