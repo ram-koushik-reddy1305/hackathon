@@ -1,0 +1,46 @@
+import { createMCPClient } from "@ai-sdk/mcp";
+import { createAgentUIStreamResponse, type ToolSet } from "ai";
+import { getDb } from "@/db/client";
+import { createGenieAgent } from "@/agent/genie";
+import { genieModel } from "@/agent/model";
+import { authenticate, errorResponse, readJson } from "@/server/http";
+import { requireProfile } from "@/server/profiles";
+import { mintGenieToken } from "@/server/tokens";
+
+export const maxDuration = 60;
+
+/**
+ * Genie's chat endpoint. Genie is an ordinary MCP client of our own server:
+ * it connects to /mcp with a 10-minute token for the signed-in user and gets
+ * exactly the tools any other assistant gets. No shortcuts into the database.
+ */
+export async function POST(req: Request) {
+  let mcp: Awaited<ReturnType<typeof createMCPClient>> | null = null;
+  try {
+    const userId = await authenticate(req);
+    const profile = await requireProfile(await getDb(), userId);
+    const { messages } = (await readJson(req)) as { messages: unknown[] };
+
+    mcp = await createMCPClient({
+      transport: {
+        type: "http",
+        url: new URL("/mcp", req.url).toString(),
+        headers: { Authorization: `Bearer ${mintGenieToken(userId)}` },
+        redirect: "error",
+      },
+    });
+    const client = mcp;
+    const agent = createGenieAgent({
+      model: genieModel(),
+      mcpTools: (await client.tools()) as ToolSet,
+      context: { name: profile.displayName, profile, now: new Date() },
+      onEnd: async () => {
+        await client.close();
+      },
+    });
+    return await createAgentUIStreamResponse({ agent, uiMessages: messages });
+  } catch (e) {
+    await mcp?.close().catch(() => {});
+    return errorResponse(e);
+  }
+}
