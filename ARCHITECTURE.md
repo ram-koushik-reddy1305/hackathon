@@ -122,9 +122,13 @@ dishes. *Trade-off:* less realistic than fees, but "under ₹300" means one thin
 Without `DATABASE_URL` the app uses PGlite, real Postgres compiled to WebAssembly running in-process,
 so `npm install && npm run dev` works with no accounts. Tests use a fresh in-memory database each run.
 
-### 10. Both MCP protocol eras *(planned)*
+### 10. Both MCP protocol eras
 The current spec (2026-07-28) is stateless, but most clients (Claude, Cursor, Gemini CLI) still speak
-the 2025 protocol. `mcp-handler` 2.x serves both from the same `/mcp` endpoint.
+the 2025 protocol. `mcp-handler` 2.x serves both from the same `/mcp` endpoint; the tests cover both
+(official v2 client, and raw 2025 JSON-RPC), and MCP Inspector checks both against the live URL after
+every deploy. Errors are returned as `isError` tool results (not protocol errors) so the model can read
+them: the text starts with the stable code and ends with a hint about what to do next. The server's
+`instructions` restate the safety rules for *any* client, since the judges' tests bring their own agent.
 
 ### 11. One operations table for REST and MCP
 `src/server/operations.ts` defines every operation once (input schema + function). The REST routes are

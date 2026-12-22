@@ -46,11 +46,10 @@ cart, preview/place with confirmation ids, track/cancel; sign-up/login (Better A
 (address, diet, allergens, budget); personal access tokens; `POST /api/eval/token`; Vercel + Neon +
 Gemini key set up in the browser pane; production seed; live smoke tests.
 
-**Day 3 (Wed 23):** MCP server and Genie v1.
-`/mcp` with the 8 required tools (exact names) plus cart edit/clear and profile tools; typed input and
-output schemas; bearer auth; error taxonomy; server instructions; contract tests; check with MCP
-Inspector against the live URL. Genie v1: streaming chat, visible tool-call trace, live cart panel,
-preview card, code-level confirmation gate. First look at the design.
+**Day 3 (Wed 23):** Genie v1 and the design. *(The MCP server moved to Day 2 and is live.)*
+The design system and pages: landing, sign-up/login, profile, Connect (tokens + client configs),
+orders. Genie v1: streaming chat through our own `/mcp`, visible tool-call trace, live cart panel,
+preview card, code-level confirmation gate. Show the user the look early.
 
 **Day 4 (Thu 24):** agent quality and evals.
 Multi-turn edits ("make it two", "swap the paneer for something less spicy"); ask-vs-act policy; G2
