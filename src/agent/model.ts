@@ -15,15 +15,23 @@ export function isRetryable(e: unknown): boolean {
   return /RESOURCE_EXHAUSTED|rate limit|overloaded|NOT_FOUND|503|429|404/i.test(String(e));
 }
 
+export interface FallbackModel extends LanguageModelV4 {
+  /** The model that answered the most recent call, for logs and evals. */
+  lastModelId(): string | null;
+}
+
 /** A model that tries each model in turn when the previous one is rate-limited or down. */
-export function withFallback(models: LanguageModelV4[]): LanguageModelV4 {
+export function withFallback(models: LanguageModelV4[]): FallbackModel {
   if (models.length === 0) throw new Error("withFallback needs at least one model");
   const [first] = models;
+  let used: string | null = null;
   async function attempt<T>(run: (m: LanguageModelV4) => PromiseLike<T>): Promise<T> {
     let last: unknown;
     for (const m of models) {
       try {
-        return await run(m);
+        const result = await run(m);
+        used = m.modelId;
+        return result;
       } catch (e) {
         last = e;
         if (!isRetryable(e)) throw e;
@@ -39,6 +47,7 @@ export function withFallback(models: LanguageModelV4[]): LanguageModelV4 {
     supportedUrls: first.supportedUrls,
     doGenerate: (options) => attempt((m) => m.doGenerate(options)),
     doStream: (options) => attempt((m) => m.doStream(options)),
+    lastModelId: () => used,
   };
 }
 
@@ -47,6 +56,6 @@ export function modelIds(): string[] {
   return fromEnv?.length ? fromEnv : DEFAULT_MODELS;
 }
 
-export function genieModel(): LanguageModelV4 {
+export function genieModel(): FallbackModel {
   return withFallback(modelIds().map((id) => google(id) as unknown as LanguageModelV4));
 }

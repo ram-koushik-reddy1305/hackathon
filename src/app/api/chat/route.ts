@@ -30,15 +30,26 @@ export async function POST(req: Request) {
       },
     });
     const client = mcp;
+    const model = genieModel();
+    const started = Date.now();
     const agent = createGenieAgent({
-      model: genieModel(),
+      model,
       mcpTools: (await client.tools()) as ToolSet,
       context: { name: profile.displayName, profile, now: new Date() },
       onEnd: async () => {
         await client.close();
       },
     });
-    return await createAgentUIStreamResponse({ agent, uiMessages: messages });
+    return await createAgentUIStreamResponse({
+      agent,
+      uiMessages: messages,
+      // End the turn cleanly before the platform's 60 s limit cuts the stream.
+      timeout: { totalMs: 50_000, toolMs: 15_000 },
+      sendReasoning: false,
+      // Which model answered, how long the turn took and what it used: shown to evals and logs.
+      messageMetadata: ({ part }) =>
+        part.type === "finish" ? { model: model.lastModelId(), ms: Date.now() - started, usage: part.totalUsage } : undefined,
+    });
   } catch (e) {
     await mcp?.close().catch(() => {});
     return errorResponse(e);

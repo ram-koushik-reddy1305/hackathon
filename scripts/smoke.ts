@@ -31,6 +31,7 @@ async function chat(token: string, text: string) {
   const tools: string[] = [];
   let reply = "";
   let error = "";
+  let meta: Json = {};
   for (const line of body.split("\n")) {
     if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
     try {
@@ -38,10 +39,11 @@ async function chat(token: string, text: string) {
       if (chunk.type === "tool-input-available") tools.push(chunk.toolName);
       if (chunk.type === "text-delta") reply += chunk.delta ?? "";
       if (chunk.type === "error") error = chunk.errorText ?? "error";
+      if (chunk.messageMetadata) meta = { ...meta, ...chunk.messageMetadata };
     } catch {}
   }
   if (!res.ok) error ||= body.slice(0, 200);
-  return { status: res.status, tools, reply: reply.trim(), error, ms: Date.now() - started };
+  return { status: res.status, tools, reply: reply.trim(), error, meta, ms: Date.now() - started };
 }
 
 function check(step: string, ok: boolean, detail: string) {
@@ -137,7 +139,9 @@ async function main() {
   check(
     "Genie answers using Twiggy's tools",
     genie.status === 200 && !genie.error && genie.tools.includes("search_restaurants") && genie.reply.length > 0,
-    `${genie.status}, tools: ${genie.tools.join(", ") || "none"}, ${genie.ms} ms${genie.error ? `, error: ${genie.error.slice(0, 160)}` : `, reply: ${genie.reply.slice(0, 80)}`}`,
+    `${genie.status}, model ${genie.meta.model ?? "?"}, tools: ${genie.tools.join(", ") || "none"}, ${genie.ms} ms, ` +
+      `${genie.meta.usage?.inputTokens?.total ?? "?"} in / ${genie.meta.usage?.outputTokens?.total ?? "?"} out tokens` +
+      (genie.error ? `, error: ${genie.error.slice(0, 160)}` : `, reply: ${genie.reply.slice(0, 80)}`),
   );
 
   const failed = results.filter((r) => !r.ok);
