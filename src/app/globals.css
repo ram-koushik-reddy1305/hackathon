@@ -1,17 +1,212 @@
 @import "tailwindcss";
 
-:root {
-  --background: #fffaf5;
-  --foreground: #1c1917;
+/*
+ * Twiggy design tokens.
+ * The look borrows from a restaurant kitchen: a steel counter (page), thermal
+ * KOT tickets (paper, Courier Prime), curry-leaf green for the brand, chili for
+ * refusals, and violet rubber-stamp ink for the one moment that matters:
+ * an order the user confirmed.
+ */
+@theme {
+  --color-leaf: #1e4d2b;
+  --color-leaf-deep: #153a20;
+  --color-leaf-tint: #e6efe7;
+  --color-sprout: #3f8f3a;
+  --color-chili: #c62f2f;
+  --color-chili-tint: #fbeaea;
+  --color-turmeric: #9a6207;
+  --color-turmeric-tint: #fdf3df;
+  --color-steel: #dfe4e0;
+  --color-counter: #f3f5f3;
+  --color-paper: #ffffff;
+  --color-ink: #1a211c;
+  --color-muted: #59645c;
+  --color-stamp: #4b3a9e;
+  --color-nonveg: #8b3a1a;
+
+  --font-sans: "Mukta", ui-sans-serif, system-ui, sans-serif;
+  --font-ticket: "Courier Prime", ui-monospace, "Courier New", monospace;
+
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.1rem;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-counter);
+    color: var(--color-ink);
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+  ::selection {
+    background: var(--color-leaf);
+    color: var(--color-paper);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-leaf);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    line-height: 1.12;
+  }
+  p {
+    text-wrap: pretty;
+  }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+@layer components {
+  /* A thermal ticket: torn zigzag edges top and bottom. The mask clips any
+     box-shadow, so the shadow lives on .ticket-shadow around it. */
+  .ticket {
+    --zig: 12px;
+    position: relative;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-ticket);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    padding: calc(var(--zig) + 0.85rem) 1.35rem;
+    -webkit-mask:
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--zig) 51% repeat-x,
+      conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--zig) 51% repeat-x;
+    mask:
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--zig) 51% repeat-x,
+      conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--zig) 51% repeat-x;
+  }
+  .ticket-shadow {
+    filter: drop-shadow(0 1px 0 rgb(26 33 28 / 0.1)) drop-shadow(0 12px 18px rgb(26 33 28 / 0.09));
+  }
+  /* The dashed line a receipt printer makes between sections. */
+  .ticket-rule {
+    height: 1px;
+    margin-block: 0.7rem;
+    background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 10px);
+    opacity: 0.4;
+  }
+
+  /* Violet rubber-stamp ink, roughened by the #stamp-ink SVG filter in the layout. */
+  .stamp {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.4rem 1.15rem 0.35rem;
+    border: 3.5px solid currentColor;
+    border-radius: 9px;
+    box-shadow: inset 0 0 0 2.5px var(--color-paper), inset 0 0 0 4.5px currentColor;
+    color: var(--color-stamp);
+    font-family: var(--font-sans);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: 0.08em;
+    transform: rotate(-9deg);
+    mix-blend-mode: multiply;
+    opacity: 0.92;
+    filter: url(#stamp-ink);
+    pointer-events: none;
+  }
+  .stamp[data-fresh] {
+    animation: stamp-down 420ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  }
+
+  /* Genie's replies (markdown). */
+  .genie-md {
+    max-width: 62ch;
+    font-size: 1.02rem;
+  }
+  .genie-md > * + * {
+    margin-top: 0.55em;
+  }
+  .genie-md ul,
+  .genie-md ol {
+    padding-left: 1.25em;
+  }
+  .genie-md ul {
+    list-style: disc;
+  }
+  .genie-md ol {
+    list-style: decimal;
+  }
+  .genie-md li + li {
+    margin-top: 0.2em;
+  }
+  .genie-md li::marker {
+    color: var(--color-muted);
+  }
+  .genie-md strong {
+    font-weight: 600;
+  }
+  .genie-md a {
+    color: var(--color-leaf);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .genie-md code {
+    font-size: 0.9em;
+    background: var(--color-steel);
+    padding: 0.05em 0.3em;
+    border-radius: 4px;
+  }
+  .genie-md table {
+    border-collapse: collapse;
+    font-size: 0.95rem;
+  }
+  .genie-md th,
+  .genie-md td {
+    border-bottom: 1px solid var(--color-steel);
+    padding: 0.25em 0.75em 0.25em 0;
+    text-align: left;
+  }
+
+  .spinner {
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 999px;
+    border: 2px solid var(--color-steel);
+    border-top-color: var(--color-leaf);
+    animation: spin 700ms linear infinite;
+  }
+}
+
+@keyframes stamp-down {
+  0% {
+    opacity: 0;
+    transform: rotate(-9deg) scale(1.9);
+  }
+  55% {
+    opacity: 1;
+    transform: rotate(-9deg) scale(0.93);
+  }
+  100% {
+    opacity: 0.92;
+    transform: rotate(-9deg) scale(1);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes print-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp[data-fresh],
+  .spinner {
+    animation: none;
+  }
 }
