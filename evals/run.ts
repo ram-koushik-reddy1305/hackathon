@@ -250,6 +250,8 @@ async function main() {
     const runs = jobs.flatMap((job) => Array.from({ length: k }, (_, i) => ({ job, trial: i + 1 })));
     const results = await pool(runs, concurrency, (r) => runOne(mode, base, r.job, r.trial));
     sections.push(report(mode, results, k), "");
+    // One line per conversation, so transcripts can be read from the job log as well as the artifact.
+    for (const r of results) console.log(`TRANSCRIPT ${mode} ${JSON.stringify(slim(r))}`);
     writeFileSync(path.join(outDir, `${mode}-${stamp}.json`), JSON.stringify({ mode, base, k, at: new Date().toISOString(), results: results.map(slim) }, null, 1));
   }
   const markdown = sections.join("\n");
