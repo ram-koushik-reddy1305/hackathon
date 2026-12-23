@@ -8,7 +8,8 @@ import { api } from "@/lib/api";
 import { STATUS_LABEL, rupees } from "@/lib/format";
 import { forgetConversation, readSavedConversation, saveConversation } from "@/lib/genie-storage";
 import { conversationFor, isRestored, restoreOnce, settledMessages } from "./conversation";
-import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
+import { useLiveOrder } from "../use-live-order";
+import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, OrderProgress, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
 import { CartTicket, OrderTicket, ProfileStrip } from "./side-panel";
 import { FINAL_STATUSES, type CartView, type OrderView, type PreviewView, type ProfileView } from "./types";
 
@@ -66,7 +67,8 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
   const busy = status === "submitted" || status === "streaming";
 
   const [cart, setCart] = useState<CartView>(initialCart);
-  const [order, setOrder] = useState<OrderView | null>(initialOrder);
+  // Kept current over server-sent events while the order is on its way.
+  const [order, setOrder] = useLiveOrder(initialOrder);
   const [text, setText] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -132,16 +134,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
   useEffect(() => {
     if (!derived.lastOrderId || derived.lastOrderId === order?.order_id) return;
     api<OrderView>(`/api/orders/${derived.lastOrderId}`).then(setOrder).catch(() => {});
-  }, [derived.lastOrderId, order?.order_id]);
-
-  const trackingId = order && !FINAL_STATUSES.has(order.status) ? order.order_id : null;
-  useEffect(() => {
-    if (!trackingId) return;
-    const t = setInterval(() => {
-      api<OrderView>(`/api/orders/${trackingId}`).then(setOrder).catch(() => {});
-    }, 4000);
-    return () => clearInterval(t);
-  }, [trackingId]);
+  }, [derived.lastOrderId, order?.order_id, setOrder]);
 
   /* ---- scrolling: follow new content unless the user scrolled up ---- */
   useEffect(() => {
@@ -307,6 +300,15 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                             <p key={part.toolCallId} className="flex items-center gap-2 px-2 py-1 text-[0.9rem] text-muted">
                               <span className="spinner" aria-hidden /> Checking your confirmation…
                             </p>
+                          );
+                        }
+                        // The order just placed: its progress, live, right in the conversation.
+                        if (out?.kind === "ok" && order && out.data.order_id === order.order_id) {
+                          return (
+                            <div key={part.toolCallId} className="flex flex-col gap-1">
+                              <ToolRow part={part} name={n} />
+                              <OrderProgress order={order} />
+                            </div>
                           );
                         }
                       }

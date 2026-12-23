@@ -289,6 +289,52 @@ export function BillActions({ preview, onConfirm, onChange }: { preview: Preview
 }
 
 /* ------------------------------------------------------------------ */
+/* The order's progress, live, inside the conversation                 */
+/* ------------------------------------------------------------------ */
+
+export function OrderProgress({ order }: { order: OrderView }) {
+  const cancelled = order.status === "CANCELLED";
+  const current = order.timeline.filter((s) => s.done).at(-1)?.status;
+  const arrival = "arrives_at" in order ? order : null;
+  return (
+    <div className="my-1 max-w-md rounded-lg bg-paper px-4 py-3 ring-1 ring-steel" aria-live="polite">
+      {cancelled ? (
+        <p className="font-medium text-chili">This order was cancelled.</p>
+      ) : (
+        <>
+          <ol className="flex items-center gap-1.5" aria-label="Order progress">
+            {order.timeline.map((s, i) => (
+              <li key={s.status} className="flex flex-1 items-center gap-1.5" title={STATUS_LABEL[s.status]}>
+                <span
+                  aria-hidden
+                  className={cx(
+                    "size-2.5 shrink-0 rounded-full",
+                    s.done ? (s.status === current && order.status !== "DELIVERED" ? "bg-leaf ring-4 ring-leaf/20" : "bg-leaf") : "bg-steel",
+                  )}
+                />
+                {i < order.timeline.length - 1 && <span aria-hidden className={cx("h-0.5 flex-1 rounded", s.done ? "bg-leaf/60" : "bg-steel")} />}
+                <span className="sr-only">
+                  {STATUS_LABEL[s.status]}
+                  {s.done ? `, at ${istTime(s.at)}` : ", not yet"}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-2 text-[0.95rem]">
+            <span className="font-semibold">{STATUS_LABEL[order.status]}.</span>{" "}
+            {order.status === "DELIVERED"
+              ? "Enjoy your meal."
+              : arrival
+                ? `Arrives at ${istTime(arrival.arrives_at)}, in about ${arrival.minutes_remaining} min.`
+                : ""}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Above ₹2,000: one more explicit approval                            */
 /* ------------------------------------------------------------------ */
 

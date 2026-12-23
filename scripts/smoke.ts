@@ -19,6 +19,36 @@ async function call(method: string, path: string, body?: unknown, token?: string
   return { status: res.status, json, ms: Date.now() - started };
 }
 
+/** Opens a server-sent event stream and returns its first "order" event, then hangs up. */
+async function firstOrderEvent(pathname: string, token: string): Promise<{ ok: boolean; order?: Json; detail: string }> {
+  const started = Date.now();
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 10_000);
+  try {
+    const res = await fetch(`${BASE}${pathname}`, { headers: { authorization: `Bearer ${token}` }, signal: abort.signal });
+    const type = res.headers.get("content-type") ?? "";
+    if (!res.ok || !type.startsWith("text/event-stream")) return { ok: false, detail: `${res.status} ${type}` };
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return { ok: false, detail: "stream ended without an order event" };
+      text += decoder.decode(value, { stream: true });
+      const m = /event: order\ndata: (.*)\n\n/.exec(text);
+      if (m) {
+        const order = JSON.parse(m[1]) as Json;
+        return { ok: true, order, detail: `${order.status} after ${Date.now() - started} ms` };
+      }
+    }
+  } catch (e) {
+    return { ok: false, detail: e instanceof Error ? e.message : String(e) };
+  } finally {
+    clearTimeout(timer);
+    abort.abort();
+  }
+}
+
 /** One Genie turn through the live /api/chat, read from the UI message stream. */
 async function chat(token: string, text: string) {
   const started = Date.now();
@@ -96,6 +126,10 @@ async function main() {
 
   const track = await call("GET", `/api/orders/${placed.json.order_id}`, undefined, token);
   check("track the order", track.status === 200 && typeof track.json.status === "string", `${track.json.status}`);
+
+  // Live tracking: the first server-sent event arrives right away and carries this order.
+  const live = await firstOrderEvent(`/api/orders/${placed.json.order_id}/events`, token);
+  check("live tracking streams the order (SSE)", live.ok && live.order?.order_id === placed.json.order_id, live.detail);
 
   const cancel = await call("POST", `/api/orders/${placed.json.order_id}/cancel`, {}, token);
   check("cancel before cooking (or refuse once cooking)", cancel.json.status === "CANCELLED" || cancel.json.error?.code === "CANCEL_NOT_ALLOWED",
