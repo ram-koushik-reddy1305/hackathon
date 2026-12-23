@@ -37,8 +37,26 @@ describe("placeOrderDecision", () => {
     expect(placeOrderDecision([ask, preview, yes], { confirmation_id: "cnf_abc123" })).toEqual({ type: "approved" });
   });
 
-  it("asks once more above ₹2,000", () => {
-    expect(placeOrderDecision([ask, preview, yes], { confirmation_id: "cnf_abc123", acknowledge: ["HIGH_VALUE"] }).type).toBe("user-approval");
+  describe("above ₹2,000", () => {
+    const refusal = { role: "tool", content: [{ type: "tool-result", output: { value: "RECONFIRM_REQUIRED: ... reconfirm_code \"rcf_xyz789\"" } }] };
+    const big = { confirmation_id: "cnf_abc123", acknowledge: ["HIGH_VALUE"] };
+
+    it("lets the first call through: the server answers it with RECONFIRM_REQUIRED", () => {
+      expect(placeOrderDecision([ask, preview, yes], big)).toEqual({ type: "approved" });
+    });
+
+    it("shows an approval card for the call that carries the reconfirm code", () => {
+      expect(placeOrderDecision([ask, preview, yes, refusal], { ...big, reconfirm_code: "rcf_xyz789" }).type).toBe("user-approval");
+    });
+
+    it("accepts a yes typed after Twiggy asked again, without a second card", () => {
+      const again = { role: "user", content: "yes, I confirm" };
+      expect(placeOrderDecision([ask, preview, yes, refusal, again], { ...big, reconfirm_code: "rcf_xyz789" })).toEqual({ type: "approved" });
+    });
+
+    it("denies a reconfirm code that didn't come from Twiggy in this chat", () => {
+      expect(placeOrderDecision([ask, preview, yes], { ...big, reconfirm_code: "rcf_made_up" }).type).toBe("denied");
+    });
   });
 });
 

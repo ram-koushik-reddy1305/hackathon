@@ -37,6 +37,7 @@ const GUARDRAIL_CODES = new Set([
   "CONFIRMATION_EXPIRED",
   "CART_CHANGED_SINCE_PREVIEW",
   "ACKNOWLEDGEMENT_REQUIRED",
+  "RECONFIRM_REQUIRED",
   "CANCEL_NOT_ALLOWED",
   "CART_RESTAURANT_MISMATCH",
 ]);
@@ -133,6 +134,12 @@ export function ToolRow({ part, name }: { part: ToolPartLike; name: string }) {
     tone = "text-chili";
     line = "Twiggy refused";
     sub = out.message;
+  }
+  // Not a failure: the server's own "ask again above ₹2,000" step.
+  if (out?.kind === "refused" && out.code === "RECONFIRM_REQUIRED") {
+    tone = "text-ink";
+    line = "Twiggy asked for a second confirmation";
+    sub = "Orders above ₹2,000 need one more yes.";
   }
   if (out?.kind === "failed") {
     icon = <Alert />;

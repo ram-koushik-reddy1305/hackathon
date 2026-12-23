@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { TwiggyError } from "./errors";
-import type { OrderWarning } from "./pricing";
+import { HIGH_VALUE_THRESHOLD, type OrderWarning } from "./pricing";
 
 /**
  * Why the confirmation id lives in code, not in the prompt:
@@ -40,6 +40,7 @@ export interface StoredPreview {
   id: string;
   userId: string;
   cartFingerprint: string;
+  total: number;
   warnings: OrderWarning[];
   expiresAt: Date;
   usedAt: Date | null;
@@ -58,7 +59,14 @@ export type PreviewCheck =
  */
 export function checkPreview(
   preview: StoredPreview | undefined,
-  ctx: { userId: string; now: Date; currentFingerprint: string | null; acknowledged: readonly string[] },
+  ctx: {
+    userId: string;
+    now: Date;
+    currentFingerprint: string | null;
+    acknowledged: readonly string[];
+    /** Above ₹2,000: the code this preview's second confirmation needs, and the one the caller sent. */
+    reconfirm: { expected: string; given?: string };
+  },
 ): PreviewCheck {
   if (!preview || preview.userId !== ctx.userId) {
     throw new TwiggyError("CONFIRMATION_NOT_FOUND", "No order preview matches this confirmation id.");
@@ -75,6 +83,16 @@ export function checkPreview(
     throw new TwiggyError("ACKNOWLEDGEMENT_REQUIRED", `The user must explicitly accept: ${missing.join(", ")}.`, {
       required: missing,
     });
+  }
+  // "Ask again above ₹2,000", in code: one call can never place a big order.
+  // The first call is refused with a code that only this refusal reveals, so
+  // the order needs a second call, made after the user said yes again.
+  if (preview.warnings.includes("HIGH_VALUE") && ctx.reconfirm.given !== ctx.reconfirm.expected) {
+    throw new TwiggyError(
+      "RECONFIRM_REQUIRED",
+      `This order is ₹${preview.total}, above ₹${HIGH_VALUE_THRESHOLD}. Ask the user to confirm it once more. Only after they say yes again, call place_order with reconfirm_code "${ctx.reconfirm.expected}".`,
+      { reconfirm_code: ctx.reconfirm.expected, total: preview.total },
+    );
   }
   return { kind: "ok" };
 }

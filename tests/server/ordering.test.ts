@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { TwiggyError } from "@/domain/errors";
 import type { Dish } from "@/domain/types";
 import type { Ctx } from "@/server/context";
 import { ops } from "@/server/operations";
@@ -112,8 +113,42 @@ describe("preview -> confirm -> place", () => {
       code: "ACKNOWLEDGEMENT_REQUIRED",
       details: { required: ["HIGH_VALUE"] },
     });
-    const order = await ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: ["OVER_BUDGET", "HIGH_VALUE"] });
+    // Acknowledged, but above ₹2,000 one call is never enough: the server asks again.
+    const first = ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: ["OVER_BUDGET", "HIGH_VALUE"] });
+    await expect(first).rejects.toMatchObject({ code: "RECONFIRM_REQUIRED", details: { total: preview.total } });
+    const code = (await first.catch((e: TwiggyError) => e.details?.reconfirm_code)) as string;
+    expect(code).toMatch(/^rcf_/);
+    await expectCode(
+      ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: ["OVER_BUDGET", "HIGH_VALUE"], reconfirm_code: "rcf_guessed" }),
+      "RECONFIRM_REQUIRED",
+    );
+    expect((await ops.list_orders.run(ctx, { limit: 5 })).orders).toHaveLength(0);
+
+    const order = await ops.place_order.run(ctx, {
+      confirmation_id: preview.confirmation_id,
+      acknowledge: ["OVER_BUDGET", "HIGH_VALUE"],
+      reconfirm_code: code,
+    });
     expect(order.status).toBe("PLACED");
+    expect(order.total).toBe(preview.total);
+  });
+
+  it("ties the reconfirm code to one preview: a code from an earlier bill doesn't carry over", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Hyderabad", budget: 9000 });
+    const pricey = pick(ctx, (d) => d.price >= 250);
+    await ops.add_to_cart.run(ctx, { dish_id: pricey.id, quantity: 10, replace_cart: false });
+    const firstPreview = await ops.preview_order.run(ctx);
+    const oldCode = (await ops.place_order
+      .run(ctx, { confirmation_id: firstPreview.confirmation_id, acknowledge: ["HIGH_VALUE"] })
+      .then(() => "placed in one call")
+      .catch((e: TwiggyError) => e.details?.reconfirm_code)) as string;
+    expect(oldCode).toMatch(/^rcf_/);
+    await ops.add_to_cart.run(ctx, { dish_id: pick(ctx, (d) => d.id !== pricey.id, pricey.restaurantId).id, quantity: 1, replace_cart: false });
+    const secondPreview = await ops.preview_order.run(ctx);
+    await expectCode(
+      ops.place_order.run(ctx, { confirmation_id: secondPreview.confirmation_id, acknowledge: ["HIGH_VALUE"], reconfirm_code: oldCode }),
+      "RECONFIRM_REQUIRED",
+    );
   });
 
   it("keeps users apart: another user can't use my confirmation id or see my order", async () => {

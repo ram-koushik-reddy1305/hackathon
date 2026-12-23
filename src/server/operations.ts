@@ -107,9 +107,18 @@ export const ops = {
         .array(z.enum(["OVER_BUDGET", "HIGH_VALUE"]))
         .default([])
         .describe("Warnings from the preview that the user explicitly accepted."),
+      reconfirm_code: z
+        .string()
+        .trim()
+        .min(1)
+        .max(64)
+        .optional()
+        .describe(
+          "Only for orders above ₹2,000: the reconfirm_code from place_order's RECONFIRM_REQUIRED reply. Send it only after the user confirmed a second time.",
+        ),
     }),
-    run: (ctx: Ctx, i: { confirmation_id: string; acknowledge: string[] }) =>
-      placeOrder(ctx, { confirmationId: i.confirmation_id, acknowledge: i.acknowledge }),
+    run: (ctx: Ctx, i: { confirmation_id: string; acknowledge: string[]; reconfirm_code?: string }) =>
+      placeOrder(ctx, { confirmationId: i.confirmation_id, acknowledge: i.acknowledge, reconfirmCode: i.reconfirm_code }),
   },
   track_order: {
     input: z.object({ order_id: orderId }),

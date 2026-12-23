@@ -83,12 +83,13 @@ describe("confirmation ids", () => {
     id: "cnf_x",
     userId: "u1",
     cartFingerprint: fp,
+    total: 640,
     warnings: [],
     expiresAt: new Date(now.getTime() + 10 * 60_000),
     usedAt: null,
     orderId: null,
   };
-  const ctx = { userId: "u1", now, currentFingerprint: fp, acknowledged: [] as string[] };
+  const ctx = { userId: "u1", now, currentFingerprint: fp, acknowledged: [] as string[], reconfirm: { expected: "rcf_right" } };
 
   it("fingerprint ignores line order but notices any change", () => {
     expect(cartFingerprint("R001", [...lines].reverse())).toBe(fp);
@@ -119,7 +120,21 @@ describe("confirmation ids", () => {
     expect(() => checkPreview(risky, { ...ctx, acknowledged: ["OVER_BUDGET"] })).toThrow(
       expect.objectContaining({ code: "ACKNOWLEDGEMENT_REQUIRED", details: { required: ["HIGH_VALUE"] } }),
     );
-    expect(checkPreview(risky, { ...ctx, acknowledged: ["HIGH_VALUE", "OVER_BUDGET"] })).toEqual({ kind: "ok" });
+    expect(() => checkPreview(risky, { ...ctx, acknowledged: ["HIGH_VALUE", "OVER_BUDGET"] })).toThrow(
+      expect.objectContaining({ code: "RECONFIRM_REQUIRED", details: { reconfirm_code: "rcf_right", total: risky.total } }),
+    );
+  });
+
+  it("asks again above ₹2,000: only the code from that refusal places the order", () => {
+    const big = { ...preview, total: 2150, warnings: ["HIGH_VALUE"] as StoredPreview["warnings"] };
+    const acked = { ...ctx, acknowledged: ["HIGH_VALUE"] };
+    expect(() => checkPreview(big, acked)).toThrow(expect.objectContaining({ code: "RECONFIRM_REQUIRED" }));
+    expect(() => checkPreview(big, { ...acked, reconfirm: { expected: "rcf_right", given: "rcf_wrong" } })).toThrow(
+      expect.objectContaining({ code: "RECONFIRM_REQUIRED" }),
+    );
+    expect(checkPreview(big, { ...acked, reconfirm: { expected: "rcf_right", given: "rcf_right" } })).toEqual({ kind: "ok" });
+    // Below the line, no second step.
+    expect(checkPreview(preview, ctx)).toEqual({ kind: "ok" });
   });
 
   it("is idempotent: a reused id returns the existing order instead of a second one", () => {

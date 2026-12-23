@@ -24,6 +24,10 @@ export const ERROR_CODES = {
   CONFIRMATION_EXPIRED: { http: 410, hint: "The preview expired. Call preview_order again and re-confirm with the user." },
   CART_CHANGED_SINCE_PREVIEW: { http: 409, hint: "The cart changed after the preview. Preview again and re-confirm with the user." },
   ACKNOWLEDGEMENT_REQUIRED: { http: 428, hint: "Show the listed warnings to the user, get an explicit yes for each, then call place_order with acknowledge set." },
+  RECONFIRM_REQUIRED: {
+    http: 428,
+    hint: "Ask the user to confirm this total once more. Only after a second yes, call place_order again with the same confirmation_id and acknowledge, plus this reconfirm_code.",
+  },
 
   CANCEL_NOT_ALLOWED: { http: 409, hint: "Orders can be cancelled only before the restaurant starts preparing them." },
   RATE_LIMITED: { http: 429, hint: "Too many requests. Wait a few seconds and retry." },

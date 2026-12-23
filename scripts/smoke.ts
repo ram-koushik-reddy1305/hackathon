@@ -135,6 +135,20 @@ async function main() {
   check("cancel before cooking (or refuse once cooking)", cancel.json.status === "CANCELLED" || cancel.json.error?.code === "CANCEL_NOT_ALLOWED",
     `${cancel.json.status ?? cancel.json.error?.code}`);
 
+  // Above ₹2,000 one call is never enough: the server asks for a second confirmation.
+  const priciest = (menu.json.dishes as Json[]).filter((d) => d.safe_for_you).sort((a, b) => b.price - a.price)[0];
+  const bigQty = Math.min(20, Math.ceil(2100 / (priciest?.price ?? 1)));
+  await call("POST", "/api/cart/items", { dish_id: priciest?.id, quantity: bigQty, replace_cart: true }, token);
+  const bigPreview = await call("POST", "/api/orders/preview", {}, token);
+  const bigTry = await call("POST", "/api/orders", {
+    confirmation_id: bigPreview.json.confirmation_id,
+    acknowledge: (bigPreview.json.warnings as Json[] | undefined)?.map((w) => w.code) ?? [],
+  }, token);
+  check("asks again above ₹2,000 (one call can't place it)",
+    bigPreview.json.total > 2000 && bigTry.status === 428 && bigTry.json.error?.code === "RECONFIRM_REQUIRED" && /^rcf_/.test(bigTry.json.error?.details?.reconfirm_code ?? ""),
+    `₹${bigPreview.json.total}: ${bigTry.status} ${bigTry.json.error?.code}`);
+  await call("DELETE", "/api/cart", undefined, token);
+
   // ---- MCP endpoint, spoken the way 2025-era clients speak it (raw JSON-RPC) ----
   const rpc = async (method: string, params: Json, auth = true, id = 1) => {
     const res = await fetch(`${BASE}/mcp`, {

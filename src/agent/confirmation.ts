@@ -4,10 +4,12 @@
  *
  *   - the confirmation_id must come from a preview_order result in this chat,
  *   - the user's latest message must be an explicit yes, sent AFTER that preview,
- *   - orders above ₹2,000 need one more explicit approval (an approval card).
+ *   - above ₹2,000 the server refuses the first call with RECONFIRM_REQUIRED
+ *     and a reconfirm_code; the call that carries that code runs only after a
+ *     second yes: typed after the refusal, or a click on an approval card.
  *
- * The MCP server enforces its own rules too (valid id, acknowledgements), so
- * this is a second, independent lock.
+ * The MCP server enforces its own rules too (valid id, acknowledgements, the
+ * reconfirm code), so this is a second, independent lock.
  *
  * Pure functions with no server imports: the chat UI reuses isExplicitYes/No
  * to turn a typed "yes" into a click on a pending approval card.
@@ -69,7 +71,7 @@ export type ApprovalDecision =
  */
 export function placeOrderDecision(
   messages: readonly MinimalMessage[],
-  input: { confirmation_id?: unknown; acknowledge?: unknown },
+  input: { confirmation_id?: unknown; acknowledge?: unknown; reconfirm_code?: unknown },
 ): ApprovalDecision {
   const id = typeof input.confirmation_id === "string" ? input.confirmation_id : "";
   const previewIndex = id
@@ -83,9 +85,14 @@ export function placeOrderDecision(
   if (lastUser < previewIndex || !isExplicitYes(textOf(messages[lastUser]))) {
     return { type: "denied", reason: "The user hasn't explicitly confirmed this preview yet. Show the preview and ask them to confirm; don't place the order until they say yes." };
   }
-  const ack = Array.isArray(input.acknowledge) ? input.acknowledge : [];
-  if (ack.includes("HIGH_VALUE")) {
-    return { type: "user-approval", reason: "This order is above ₹2,000, so it needs one more confirmation." };
+  // Above ₹2,000 the first call comes back RECONFIRM_REQUIRED; the second
+  // carries the code from that refusal and needs a second yes.
+  const code = typeof input.reconfirm_code === "string" ? input.reconfirm_code : "";
+  if (!code) return { type: "approved" };
+  const refusalIndex = messages.findIndex((m) => m.role === "tool" && JSON.stringify(m.content).includes(code));
+  if (refusalIndex < 0) {
+    return { type: "denied", reason: "This reconfirm_code didn't come from Twiggy in this chat. Call place_order without it first." };
   }
-  return { type: "approved" };
+  if (lastUser > refusalIndex) return { type: "approved" }; // the user said yes again after Twiggy asked
+  return { type: "user-approval", reason: "This order is above ₹2,000, so it needs one more confirmation." };
 }

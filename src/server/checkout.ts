@@ -10,11 +10,12 @@ import {
 import { TwiggyError } from "@/domain/errors";
 import { deliveryEta } from "@/domain/geo";
 import { availability, formatIst } from "@/domain/hours";
-import { cartTotals, describeWarning, orderWarnings, type OrderWarning } from "@/domain/pricing";
+import { cartTotals, describeWarning, HIGH_VALUE_THRESHOLD, orderWarnings, type OrderWarning } from "@/domain/pricing";
 import { checkDishForUser } from "@/domain/safety";
 import { clearCart, loadCart, type CartLine } from "./cart";
 import type { Ctx } from "./context";
 import { orderView } from "./orders";
+import { reconfirmCode } from "./tokens";
 
 function fingerprintOf(restaurantId: string, lines: CartLine[]) {
   return cartFingerprint(
@@ -104,7 +105,10 @@ export function previewView(id: string, expiresAt: Date, s: PreviewSnapshot, bud
     requires_acknowledgement: warnings,
     next_step:
       `Show this preview to the user and ask them to confirm. Only after an explicit yes, call place_order with confirmation_id "${id}"${ack}.` +
-      (warnings.length ? " Each warning must be shown to the user and accepted explicitly." : ""),
+      (warnings.length ? " Each warning must be shown to the user and accepted explicitly." : "") +
+      (warnings.includes("HIGH_VALUE")
+        ? ` Above ₹${HIGH_VALUE_THRESHOLD}, place_order first answers RECONFIRM_REQUIRED with a reconfirm_code: ask the user to confirm once more, and only after a second yes call place_order again with that code.`
+        : ""),
   };
 }
 
@@ -116,7 +120,7 @@ export function previewView(id: string, expiresAt: Date, s: PreviewSnapshot, bud
  *  2. the order is inserted from the stored snapshot, never from the live cart,
  *  3. a retry with the same id finds the claimed preview and returns the same order.
  */
-export async function placeOrder(ctx: Ctx, input: { confirmationId?: string; acknowledge?: string[] }) {
+export async function placeOrder(ctx: Ctx, input: { confirmationId?: string; acknowledge?: string[]; reconfirmCode?: string }) {
   if (!input.confirmationId) {
     throw new TwiggyError("CONFIRMATION_REQUIRED", "place_order needs the confirmation_id returned by preview_order.");
   }
@@ -127,6 +131,7 @@ export async function placeOrder(ctx: Ctx, input: { confirmationId?: string; ack
       id: preview.id,
       userId: preview.userId,
       cartFingerprint: preview.cartFingerprint,
+      total: preview.total,
       warnings: preview.warnings as OrderWarning[],
       expiresAt: preview.expiresAt,
       usedAt: preview.usedAt,
@@ -137,6 +142,7 @@ export async function placeOrder(ctx: Ctx, input: { confirmationId?: string; ack
       now: ctx.now,
       currentFingerprint: restaurant && lines.length ? fingerprintOf(restaurant.id, lines) : null,
       acknowledged: input.acknowledge ?? [],
+      reconfirm: { expected: preview ? reconfirmCode(preview.id) : "", given: input.reconfirmCode },
     },
   );
   if (check.kind === "already_placed") return { ...(await orderFromPreview(ctx, preview!)), already_placed: true };

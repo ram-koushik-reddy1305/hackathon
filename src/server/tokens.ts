@@ -45,6 +45,16 @@ function sign(payload: string): string {
   return createHmac("sha256", signingSecret()).update(payload).digest("base64url");
 }
 
+/**
+ * The code place_order hands out when an order above ₹2,000 needs a second
+ * yes. Derived from the confirmation id with the server secret, so it can't
+ * be guessed: the only way to get it is the refusal that tells the agent to
+ * ask the user again. Nothing is stored.
+ */
+export function reconfirmCode(confirmationId: string): string {
+  return `rcf_${sign(`reconfirm:${confirmationId}`).slice(0, 22)}`;
+}
+
 export function mintGenieToken(userId: string, now = Date.now()): string {
   const payload = Buffer.from(JSON.stringify({ u: userId, exp: now + GENIE_TTL_MS })).toString("base64url");
   return `${GENIE_PREFIX}${payload}.${sign(payload)}`;

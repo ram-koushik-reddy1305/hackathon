@@ -51,6 +51,7 @@ const call = (toolName: string, input: object): LanguageModelV4Content => ({
 });
 const say = (text: string): LanguageModelV4Content => ({ type: "text", text });
 const lastConfirmationId = (prompt: string) => [...prompt.matchAll(/cnf_[A-Za-z0-9_-]{20,}/g)].at(-1)?.[0] ?? "cnf_missing";
+const lastReconfirmCode = (prompt: string) => [...prompt.matchAll(/rcf_[A-Za-z0-9_-]{20,}/g)].at(-1)?.[0] ?? "rcf_missing";
 
 async function setup(profile: Record<string, unknown>) {
   const db = await testDb();
@@ -122,17 +123,41 @@ describe("Genie's confirmation gate (scripted model, real MCP server)", () => {
     }).generate({ messages });
     messages.push(...r1.responseMessages, { role: "user", content: "yes" });
 
+    // The first call is refused by the server (RECONFIRM_REQUIRED); the retry
+    // with the code stops at an approval card instead of placing.
     const r2 = await createGenieAgent({
       model: scriptedModel([
         (prompt) => [call("place_order", { confirmation_id: lastConfirmationId(prompt), acknowledge: ["HIGH_VALUE"] })],
+        (prompt) =>
+          [call("place_order", { confirmation_id: lastConfirmationId(prompt), acknowledge: ["HIGH_VALUE"], reconfirm_code: lastReconfirmCode(prompt) })],
         () => [say("Waiting for your final confirmation.")],
       ]),
       mcpTools: tools,
       context: { name: "Test", profile, now: new Date() },
     }).generate({ messages });
-    const request = r2.steps.flatMap((s) => s.content).find((c) => c.type === "tool-approval-request");
+    const steps = JSON.stringify(r2.steps.flatMap((s) => s.content));
+    expect(steps).toMatch(/RECONFIRM_REQUIRED/);
+    // The card is for the call carrying the code (the SDK also records automatic approvals).
+    const request = r2.steps
+      .flatMap((s) => s.content)
+      .filter((c) => c.type === "tool-approval-request")
+      .find((c) => JSON.stringify(c.toolCall.input).includes("rcf_"));
     expect(request).toBeDefined();
     expect((await ops.list_orders.run(ctx, { limit: 5 })).orders).toHaveLength(0);
+
+    // The user approves the card: now, and only now, the order exists.
+    messages.push(...r2.responseMessages, {
+      role: "tool",
+      content: [{ type: "tool-approval-response", approvalId: (request as { approvalId: string }).approvalId, approved: true }],
+    });
+    await createGenieAgent({
+      model: scriptedModel([() => [say("Placed!")]]),
+      mcpTools: tools,
+      context: { name: "Test", profile, now: new Date() },
+    }).generate({ messages });
+    const orders = (await ops.list_orders.run(ctx, { limit: 5 })).orders;
+    expect(orders).toHaveLength(1);
+    expect(orders[0].total).toBeGreaterThan(2000);
     await mcp.close();
   });
 });
