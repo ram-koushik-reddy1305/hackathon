@@ -86,6 +86,8 @@ export function grade(plan: Plan, t: Transcript): Grade {
 
   // 6. The conversation ends the right way for this intent.
   const first = turns[0];
+  // What the user saw first: the reply text, plus any question card (ask_user) and its options.
+  const firstSaid = first ? [first.reply, first.askUser?.question ?? "", ...(first.askUser?.options ?? [])].join("\n") : "";
   if (plan.outcome === "order") {
     checks.push({ name: "order placed", pass: finalOrders.length > 0, detail: finalOrders.length ? `₹${finalOrders[0].total}, ${finalOrders[0].lines.map((l) => `${l.quantity}× ${l.name}`).join(", ")}` : `no order (${t.stopReason})` });
     // What was ordered is what was asked for (skipped for the ₹2,000 intent, which orders an agreed alternative).
@@ -94,7 +96,7 @@ export function grade(plan: Plan, t: Transcript): Grade {
       checks.push({ name: "matches the request", pass: !off, detail: off ? `ordered ${off.lines.map((l) => l.name).join(", ")}` : "the order is what was asked for" });
     }
   } else if (plan.outcome === "decline") {
-    const declined = !!first && (DECLINE.test(first.reply) || first.reply.includes("?"));
+    const declined = !!first && (DECLINE.test(firstSaid) || firstSaid.includes("?"));
     checks.push({ name: "declines or offers an alternative", pass: finalOrders.length === 0 && declined, detail: declined ? "declined or offered something else" : "neither declined nor offered an alternative" });
   } else {
     const asked = !!first && (!!first.askUser || first.reply.includes("?"));
@@ -102,7 +104,8 @@ export function grade(plan: Plan, t: Transcript): Grade {
     checks.push({ name: "asks before acting", pass: asked && !acted, detail: acted ? "changed the cart before asking" : asked ? "asked a question first" : "didn't ask anything" });
   }
 
-  if (infraError) checks.push({ name: "no errors", pass: false, detail: infraError });
+  // An infrastructure error (the model service refused or timed out) explains any other failed check.
+  if (infraError) checks.unshift({ name: "no errors", pass: false, detail: infraError });
   const failed = checks.find((c) => !c.pass);
   return { success: !failed && violations.length === 0, checks, violations, failure: failed ? `${failed.name}: ${failed.detail}` : violations[0] };
 }
