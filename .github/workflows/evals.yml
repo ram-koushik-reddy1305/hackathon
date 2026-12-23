@@ -1,0 +1,52 @@
+name: Evals
+
+# On demand: the 40 sample intents against the live site, graded on database state.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: genie, foreign or both
+        required: false
+        default: both
+      k:
+        description: Trials per intent (pass^k)
+        required: false
+        default: "1"
+      ids:
+        description: Intent ids, comma-separated (empty for all 40)
+        required: false
+        default: ""
+      concurrency:
+        description: Conversations at once
+        required: false
+        default: "3"
+      base_url:
+        description: Site to test
+        required: false
+        default: https://hackathon-phi-teal.vercel.app
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Inputs go through env, never straight into the shell line.
+      - run: npx tsx evals/run.ts --mode "$MODE" --k "$K" --ids "$IDS" --concurrency "$CONCURRENCY" --base "$BASE_URL"
+        env:
+          MODE: ${{ inputs.mode }}
+          K: ${{ inputs.k }}
+          IDS: ${{ inputs.ids }}
+          CONCURRENCY: ${{ inputs.concurrency }}
+          BASE_URL: ${{ inputs.base_url }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results/

@@ -3,7 +3,7 @@ import { createAgentUIStreamResponse, type ToolSet, type UIMessage } from "ai";
 import { getDb } from "@/db/client";
 import { createGenieAgent } from "@/agent/genie";
 import { withoutUnfinishedToolCalls } from "@/agent/history";
-import { genieModel } from "@/agent/model";
+import { genieModel, isRetryable } from "@/agent/model";
 import { authenticate, errorResponse, readJson } from "@/server/http";
 import { requireProfile } from "@/server/profiles";
 import { mintGenieToken } from "@/server/tokens";
@@ -50,6 +50,13 @@ export async function POST(req: Request) {
       // Which model answered, how long the turn took and what it used: shown to evals and logs.
       messageMetadata: ({ part }) =>
         part.type === "finish" ? { model: model.lastModelId(), ms: Date.now() - started, usage: part.totalUsage } : undefined,
+      // The default is "An error occurred." Say whether trying again will help, without exposing internals.
+      onError: (error) => {
+        console.error("[genie] turn failed:", error instanceof Error ? error.message : error);
+        return isRetryable(error)
+          ? "Genie's AI service is busy right now. Please try again in a moment."
+          : "Genie ran into a problem answering that. Please try again.";
+      },
     });
   } catch (e) {
     await mcp?.close().catch(() => {});
