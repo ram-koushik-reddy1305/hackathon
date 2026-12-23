@@ -8,6 +8,10 @@ on:
         description: Site to test
         required: false
         default: https://hackathon-phi-teal.vercel.app
+      models:
+        description: Extra models to try, comma-separated
+        required: false
+        default: ""
 
 jobs:
   diagnose:
@@ -23,4 +27,5 @@ jobs:
       - run: npx tsx scripts/diagnose.ts
         env:
           BASE_URL: ${{ inputs.base_url || 'https://hackathon-phi-teal.vercel.app' }}
+          DIAG_MODELS: ${{ inputs.models }}
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
