@@ -93,3 +93,24 @@ describe("the scripted user", () => {
     expect((move as { text: string }).text).toMatch(/^No, that doesn't work: the total is ₹450/);
   });
 });
+
+describe("scenario scripts", () => {
+  it("say their goals in order, confirm only a bill on screen, and answer questions in between", async () => {
+    const { SCENARIOS, scenarioConversation } = await import("../../evals/scenarios");
+    const convo = scenarioConversation(SCENARIOS.find((s) => s.id === 101)!);
+    const t = transcript(101, [turn({ user: { kind: "say", text: convo.first } })]);
+    t.turns[0].askUser = { question: "Which restaurant?", options: ["Chaat Hub 1", "Something else"] };
+    expect(convo.next(t)).toEqual({ kind: "say", text: "Chaat Hub 1" }); // a question doesn't use up a goal
+    t.turns.push(turn({}));
+    expect(convo.next(t)).toEqual({ kind: "say", text: "make it two" });
+    t.turns.push(turn({}));
+    expect(convo.next(t)).toEqual({ kind: "say", text: "That's all. Show me the bill." });
+    t.turns.push(turn({})); // no bill shown yet
+    expect(convo.next(t)).toEqual({ kind: "say", text: "Go ahead and show me the bill." });
+    const bill = { confirmation_id: "cnf_x", total: 544, lines: [{ dish_id: "D0618", name: "Kadai Paneer (Regular)", quantity: 2 }], warnings: [] };
+    t.turns.push(turn({ preview: bill }));
+    expect(convo.next(t)).toEqual({ kind: "say", text: "Yes, place it." });
+    t.turns.push(turn({ placedOrderId: "ord_1" }));
+    expect(convo.next(t)).toEqual({ kind: "stop", reason: "done" });
+  });
+});

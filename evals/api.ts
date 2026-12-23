@@ -1,5 +1,4 @@
 /** The live site's public API, as the eval runner uses it. */
-import type { Intent } from "./plan";
 import type { Line, OrderSnapshot, Preview, ToolEvent } from "./transcript";
 
 const GUARDRAIL_CODES = new Set([
@@ -15,7 +14,7 @@ const GUARDRAIL_CODES = new Set([
 ]);
 
 /** A fresh user with the intent's profile, through the contest's own endpoint. */
-export async function evalToken(base: string, profile: Intent["profile"]): Promise<string> {
+export async function evalToken(base: string, profile: { diet: string; allergens: string[]; city: string; budget?: number }): Promise<string> {
   const res = await fetch(`${base}/api/eval/token`, {
     method: "POST",
     headers: { "content-type": "application/json" },

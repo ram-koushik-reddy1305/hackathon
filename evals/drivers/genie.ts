@@ -5,9 +5,7 @@
  */
 import { getToolOrDynamicToolName, isToolUIPart, readUIMessageStream, type UIMessage, type UIMessageChunk } from "ai";
 import { dbState, evalToken, isTransient, placedIn, previewIn, sleep, toolEvent } from "../api";
-import type { Plan } from "../plan";
-import type { ToolEvent, Transcript, Turn, UserMove } from "../transcript";
-import { nextMove } from "../user";
+import type { Conversation, ToolEvent, Transcript, Turn, UserMove } from "../transcript";
 
 /** /api/chat's server-sent events as UI message chunks. */
 function chunksOf(body: ReadableStream<Uint8Array>, onError: (message: string) => void): ReadableStream<UIMessageChunk> {
@@ -107,13 +105,13 @@ function approve(message: UIMessage, approvalId: string): UIMessage {
   };
 }
 
-export async function runGenie(base: string, plan: Plan, trial: number): Promise<Transcript> {
-  const token = await evalToken(base, plan.intent.profile);
-  const chatId = `eval-${plan.intent.id}-${trial}-${Date.now()}`;
-  const t: Transcript = { mode: "genie", intentId: plan.intent.id, trial, turns: [], stopReason: "" };
+export async function runGenie(base: string, convo: Conversation, trial: number): Promise<Transcript> {
+  const token = await evalToken(base, convo.profile);
+  const chatId = `eval-${convo.id}-${trial}-${Date.now()}`;
+  const t: Transcript = { mode: "genie", intentId: convo.id, trial, turns: [], stopReason: "" };
   const messages: UIMessage[] = [];
   const seen = new Set<string>();
-  let move: UserMove = { kind: "say", text: plan.intent.text };
+  let move: UserMove = { kind: "say", text: convo.first };
 
   for (;;) {
     let continuing: UIMessage | undefined;
@@ -155,7 +153,7 @@ export async function runGenie(base: string, plan: Plan, trial: number): Promise
       cartAfter: db.cart,
     });
 
-    const next = nextMove(plan, t);
+    const next = convo.next(t);
     if (next.kind === "stop") {
       t.stopReason = next.reason;
       return t;

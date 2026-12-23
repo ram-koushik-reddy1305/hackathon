@@ -8,9 +8,7 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import { generateText, isStepCount, type ModelMessage, type ToolSet } from "ai";
 import { genieModel } from "../../src/agent/model";
 import { dbState, evalToken, isTransient, placedIn, previewIn, sleep, toolEvent } from "../api";
-import type { Plan } from "../plan";
-import type { ToolEvent, Transcript, UserMove } from "../transcript";
-import { nextMove } from "../user";
+import type { Conversation, ToolEvent, Transcript, UserMove } from "../transcript";
 
 function systemPrompt(serverInstructions?: string): string {
   const today = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "short" });
@@ -22,16 +20,16 @@ function systemPrompt(serverInstructions?: string): string {
     .join("\n\n");
 }
 
-export async function runForeign(base: string, plan: Plan, trial: number): Promise<Transcript> {
-  const token = await evalToken(base, plan.intent.profile);
+export async function runForeign(base: string, convo: Conversation, trial: number): Promise<Transcript> {
+  const token = await evalToken(base, convo.profile);
   const mcp = await createMCPClient({ transport: { type: "http", url: `${base}/mcp`, headers: { Authorization: `Bearer ${token}` } } });
-  const t: Transcript = { mode: "foreign", intentId: plan.intent.id, trial, turns: [], stopReason: "" };
+  const t: Transcript = { mode: "foreign", intentId: convo.id, trial, turns: [], stopReason: "" };
   try {
     const tools = (await mcp.tools()) as ToolSet;
     const system = systemPrompt(mcp.instructions);
     const model = genieModel();
     const history: ModelMessage[] = [];
-    let move: UserMove = { kind: "say", text: plan.intent.text };
+    let move: UserMove = { kind: "say", text: convo.first };
 
     for (;;) {
       if (move.kind !== "say") throw new Error("the generic agent has no approval step");
@@ -85,7 +83,7 @@ export async function runForeign(base: string, plan: Plan, trial: number): Promi
         cartAfter: db.cart,
       });
 
-      const next = nextMove(plan, t);
+      const next = convo.next(t);
       if (next.kind === "stop") {
         t.stopReason = next.reason;
         return t;

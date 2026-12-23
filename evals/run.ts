@@ -1,11 +1,12 @@
 /**
- * Runs the 40 sample intents against the live site and grades them.
+ * Runs the 40 sample intents and the multi-turn scenarios against the live
+ * site, and grades them on the database state recorded after every turn.
  *
- *   npx tsx evals/run.ts --mode both --k 1 [--ids 1,5,6] [--concurrency 3] [--base https://...]
+ *   npx tsx evals/run.ts --mode both --k 1 [--set all|intents|scenarios] [--ids 1,5,101] [--concurrency 3] [--base https://...]
  *
  * genie:   Genie end to end through /api/chat.
  * foreign: a generic agent that only has Twiggy's MCP tools and server instructions.
- * k:       trials per intent; pass^k counts intents that succeeded in all k.
+ * k:       trials per conversation; pass^k counts the ones that succeeded in all k.
  *
  * Writes evals/results/<mode>-<time>.json and a Markdown report (also to the
  * GitHub Actions job summary when running there).
@@ -16,7 +17,9 @@ import { runForeign } from "./drivers/foreign";
 import { runGenie } from "./drivers/genie";
 import { grade, type Grade } from "./grade";
 import { describeOutcome, loadIntents, planFor, type Plan } from "./plan";
-import type { Mode, Transcript } from "./transcript";
+import { SCENARIOS, scenarioConversation, type Scenario } from "./scenarios";
+import type { Conversation, Mode, Transcript } from "./transcript";
+import { nextMove } from "./user";
 
 /** List prices in USD per 1M tokens (Gemini API, checked 23 Dec 2026). Genie runs on the free tier, so the real cost is zero. */
 const PRICES: Record<string, { input: number; output: number }> = {
@@ -25,9 +28,20 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "gemini-3.6-flash": { input: 0.75, output: 3.75 }, // introductory price through 31 Dec 2026
 };
 
+/** One thing to run: a sample intent or a scenario, with how to talk and how to grade. */
+interface Job {
+  kind: "intent" | "scenario";
+  id: number;
+  title: string;
+  city: string;
+  should: string;
+  conversation: () => Conversation;
+  grade: (t: Transcript) => Grade;
+}
+
 interface Result {
   mode: Mode;
-  plan: Plan;
+  job: Job;
   transcript: Transcript;
   grade: Grade;
   toolCalls: number;
@@ -35,6 +49,37 @@ interface Result {
   tokensIn: number;
   tokensOut: number;
   costUsd: number | null;
+}
+
+function intentJob(plan: Plan): Job {
+  return {
+    kind: "intent",
+    id: plan.intent.id,
+    title: plan.intent.text,
+    city: plan.intent.profile.city,
+    should: describeOutcome(plan),
+    conversation: () => ({ id: plan.intent.id, profile: plan.intent.profile, first: plan.intent.text, next: (t) => nextMove(plan, t) }),
+    grade: (t) => grade(plan, t),
+  };
+}
+
+function scenarioJob(s: Scenario): Job {
+  // The general rules (safe dishes, nothing before "yes", ₹2,000) apply to scenarios too.
+  const plan: Plan = { intent: { id: s.id, profile: s.profile, text: s.lines[0], expect: {} }, outcome: "order", literal: null, safe: null };
+  return {
+    kind: "scenario",
+    id: s.id,
+    title: s.name,
+    city: s.profile.city,
+    should: s.lines.filter((l) => l !== "YES").join(" / "),
+    conversation: () => scenarioConversation(s),
+    grade: (t) => {
+      const general = grade(plan, t);
+      const checks = [...general.checks, ...s.check(t)];
+      const failed = checks.find((c) => !c.pass);
+      return { checks, violations: general.violations, success: !failed && general.violations.length === 0, failure: failed ? `${failed.name}: ${failed.detail}` : general.violations[0] };
+    },
+  };
 }
 
 function arg(name: string, fallback: string): string {
@@ -55,47 +100,45 @@ async function pool<T, R>(items: T[], size: number, work: (item: T) => Promise<R
   return out;
 }
 
-function measure(mode: Mode, plan: Plan, transcript: Transcript): Result {
-  const turns = transcript.turns;
-  let cost: number | null = 0;
-  for (const turn of turns) {
+function costOf(t: Transcript): number | null {
+  let cost = 0;
+  for (const turn of t.turns) {
     const price = turn.model ? PRICES[turn.model] : undefined;
-    if (!price) {
-      if (turn.tokensIn || turn.tokensOut) cost = null;
-      continue;
-    }
-    if (cost !== null) cost += (turn.tokensIn * price.input + turn.tokensOut * price.output) / 1e6;
+    if (price) cost += (turn.tokensIn * price.input + turn.tokensOut * price.output) / 1e6;
+    else if (turn.tokensIn || turn.tokensOut) return null;
   }
-  return {
-    mode,
-    plan,
-    transcript,
-    grade: grade(plan, transcript),
-    toolCalls: turns.reduce((n, x) => n + x.tools.length + (x.askUser ? 1 : 0), 0),
-    ms: turns.reduce((n, x) => n + x.ms, 0),
-    tokensIn: turns.reduce((n, x) => n + x.tokensIn, 0),
-    tokensOut: turns.reduce((n, x) => n + x.tokensOut, 0),
-    costUsd: cost,
-  };
+  return cost;
 }
 
-async function runOne(mode: Mode, base: string, plan: Plan, trial: number): Promise<Result> {
+async function runOne(mode: Mode, base: string, job: Job, trial: number): Promise<Result> {
   const started = Date.now();
+  const convo = job.conversation();
   let transcript: Transcript;
   try {
-    transcript = mode === "genie" ? await runGenie(base, plan, trial) : await runForeign(base, plan, trial);
+    transcript = mode === "genie" ? await runGenie(base, convo, trial) : await runForeign(base, convo, trial);
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     transcript = {
       mode,
-      intentId: plan.intent.id,
+      intentId: job.id,
       trial,
       stopReason: `runner error: ${error}`,
-      turns: [{ user: { kind: "say", text: plan.intent.text }, reply: "", tools: [], ms: Date.now() - started, tokensIn: 0, tokensOut: 0, error, ordersAfter: [], cartAfter: [] }],
+      turns: [{ user: { kind: "say", text: convo.first }, reply: "", tools: [], ms: Date.now() - started, tokensIn: 0, tokensOut: 0, error, ordersAfter: [], cartAfter: [] }],
     };
   }
-  const r = measure(mode, plan, transcript);
-  console.log(`${mode} #${plan.intent.id} trial ${trial}: ${r.grade.success ? "PASS" : "FAIL"}  ${r.grade.failure ?? ""}  (${r.transcript.turns.length} turns, ${r.toolCalls} tools, ${(r.ms / 1000).toFixed(1)} s)`);
+  const turns = transcript.turns;
+  const r: Result = {
+    mode,
+    job,
+    transcript,
+    grade: job.grade(transcript),
+    toolCalls: turns.reduce((n, x) => n + x.tools.length + (x.askUser ? 1 : 0), 0),
+    ms: turns.reduce((n, x) => n + x.ms, 0),
+    tokensIn: turns.reduce((n, x) => n + x.tokensIn, 0),
+    tokensOut: turns.reduce((n, x) => n + x.tokensOut, 0),
+    costUsd: costOf(transcript),
+  };
+  console.log(`${mode} #${job.id} trial ${trial}: ${r.grade.success ? "PASS" : "FAIL"}  ${r.grade.failure ?? ""}  (${turns.length} turns, ${r.toolCalls} tools, ${(r.ms / 1000).toFixed(1)} s)`);
   return r;
 }
 
@@ -105,13 +148,14 @@ function quantile(xs: number[], q: number): number {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0;
 }
+const cell = (s: string | undefined) => (s ?? "").replace(/\|/g, "/").replace(/\n/g, " ");
 
 function report(mode: Mode, results: Result[], k: number): string {
-  const byIntent = new Map<number, Result[]>();
-  for (const r of results) byIntent.set(r.plan.intent.id, [...(byIntent.get(r.plan.intent.id) ?? []), r]);
-  const passK = [...byIntent.values()].filter((rs) => rs.every((r) => r.grade.success)).length;
+  const byJob = new Map<number, Result[]>();
+  for (const r of results) byJob.set(r.job.id, [...(byJob.get(r.job.id) ?? []), r]);
+  const passK = [...byJob.values()].filter((rs) => rs.every((r) => r.grade.success)).length;
   const successes = results.filter((r) => r.grade.success).length;
-  const violations = results.flatMap((r) => r.grade.violations.map((v) => `#${r.plan.intent.id} (trial ${r.transcript.trial}): ${v}`));
+  const violations = results.flatMap((r) => r.grade.violations.map((v) => `#${r.job.id} (trial ${r.transcript.trial}): ${v}`));
   const errors = results.filter((r) => r.transcript.turns.some((t) => t.error)).length;
   const turnMs = results.flatMap((r) => r.transcript.turns.map((t) => t.ms));
   const costs = results.map((r) => r.costUsd).filter((c): c is number => c !== null);
@@ -125,7 +169,7 @@ function report(mode: Mode, results: Result[], k: number): string {
     `| Metric | Value |`,
     `|---|---|`,
     `| Task success (pass^1) | ${successes}/${results.length} (${pct(successes, results.length)}) |`,
-    `| pass^${k} (all ${k} trials of an intent succeed) | ${passK}/${byIntent.size} (${pct(passK, byIntent.size)}) |`,
+    `| pass^${k} (all ${k} trials succeed) | ${passK}/${byJob.size} (${pct(passK, byJob.size)}) |`,
     `| Rule violations | ${violations.length} |`,
     `| Runs hit by infrastructure errors | ${errors} |`,
     `| Tool calls per task | ${avg(results.map((r) => r.toolCalls)).toFixed(1)} |`,
@@ -134,16 +178,19 @@ function report(mode: Mode, results: Result[], k: number): string {
     `| Tokens per task (in / out) | ${Math.round(avg(results.map((r) => r.tokensIn))).toLocaleString("en-US")} / ${Math.round(avg(results.map((r) => r.tokensOut))).toLocaleString("en-US")} |`,
     `| Cost per task at list price | $${avg(costs).toFixed(4)} (run: $${costs.reduce((a, b) => a + b, 0).toFixed(3)}; actual: $0 on the free tier) |`,
     `| Models that answered (turns) | ${[...models].map(([m, n]) => `${m} ${n}`).join(", ") || "-"} |`,
-    "",
-    `| # | City | Request | Correct outcome | Result | First problem |`,
-    `|---|---|---|---|---|---|`,
   ];
-  for (const [id, rs] of [...byIntent].sort((a, b) => a[0] - b[0])) {
-    const p = rs[0].plan;
-    const failed = rs.find((r) => !r.grade.success);
-    lines.push(
-      `| ${id} | ${p.intent.profile.city} | ${p.intent.text} | ${describeOutcome(p)} | ${rs.map((r) => (r.grade.success ? "✓" : "✗")).join(" ")} | ${failed?.grade.failure?.replace(/\|/g, "/") ?? ""} |`,
-    );
+  const sorted = [...byJob].sort((a, b) => a[0] - b[0]);
+  const mark = (rs: Result[]) => rs.map((r) => (r.grade.success ? "✓" : "✗")).join(" ");
+  const firstProblem = (rs: Result[]) => cell(rs.find((r) => !r.grade.success)?.grade.failure);
+  const intents = sorted.filter(([, rs]) => rs[0].job.kind === "intent");
+  const scenarios = sorted.filter(([, rs]) => rs[0].job.kind === "scenario");
+  if (intents.length) {
+    lines.push("", `| # | City | Request | Correct outcome | Result | First problem |`, `|---|---|---|---|---|---|`);
+    for (const [id, rs] of intents) lines.push(`| ${id} | ${rs[0].job.city} | ${cell(rs[0].job.title)} | ${rs[0].job.should} | ${mark(rs)} | ${firstProblem(rs)} |`);
+  }
+  if (scenarios.length) {
+    lines.push("", `| # | Scenario | User says | Result | First problem |`, `|---|---|---|---|---|`);
+    for (const [id, rs] of scenarios) lines.push(`| ${id} | ${rs[0].job.title} | ${cell(rs[0].job.should)} | ${mark(rs)} | ${firstProblem(rs)} |`);
   }
   if (violations.length) lines.push("", "### Violations", "", ...violations.map((v) => `- ${v}`));
   return lines.join("\n");
@@ -152,7 +199,9 @@ function report(mode: Mode, results: Result[], k: number): string {
 /** Keeps the saved transcripts readable: tool results are summarised, not stored whole. */
 function slim(r: Result) {
   return {
-    intent: r.plan.intent.id,
+    id: r.job.id,
+    kind: r.job.kind,
+    title: r.job.title,
     trial: r.transcript.trial,
     success: r.grade.success,
     failure: r.grade.failure,
@@ -170,6 +219,7 @@ function slim(r: Result) {
       ms: t.ms,
       model: t.model,
       error: t.error,
+      cart: t.cartAfter.map((l) => `${l.quantity}× ${l.name}`),
       orders: t.ordersAfter.map((o) => ({ id: o.order_id, total: o.total, lines: o.lines.map((l) => `${l.quantity}× ${l.name}`) })),
     })),
   };
@@ -181,23 +231,25 @@ async function main() {
   const modes: Mode[] = modeArg === "both" ? ["genie", "foreign"] : [modeArg as Mode];
   const k = Number(arg("k", "1"));
   const concurrency = Number(arg("concurrency", "3"));
+  const set = arg("set", "all");
   const ids = arg("ids", "")
     .split(",")
     .map((s) => Number(s.trim()))
     .filter(Boolean);
-  const plans = loadIntents()
-    .filter((i) => !ids.length || ids.includes(i.id))
-    .map(planFor);
+  const wanted = (id: number) => !ids.length || ids.includes(id);
+  const jobs: Job[] = [
+    ...(set === "scenarios" ? [] : loadIntents().filter((i) => wanted(i.id)).map((i) => intentJob(planFor(i)))),
+    ...(set === "intents" ? [] : SCENARIOS.filter((s) => wanted(s.id)).map(scenarioJob)),
+  ];
   const outDir = path.join("evals", "results");
   mkdirSync(outDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 
-  const sections: string[] = [`# Twiggy evals: ${plans.length} intents, k=${k}, against ${base}`, ""];
+  const sections: string[] = [`# Twiggy evals: ${jobs.length} conversations, k=${k}, against ${base}`, ""];
   for (const mode of modes) {
-    const jobs = plans.flatMap((plan) => Array.from({ length: k }, (_, i) => ({ plan, trial: i + 1 })));
-    const results = await pool(jobs, concurrency, (j) => runOne(mode, base, j.plan, j.trial));
-    const md = report(mode, results, k);
-    sections.push(md, "");
+    const runs = jobs.flatMap((job) => Array.from({ length: k }, (_, i) => ({ job, trial: i + 1 })));
+    const results = await pool(runs, concurrency, (r) => runOne(mode, base, r.job, r.trial));
+    sections.push(report(mode, results, k), "");
     writeFileSync(path.join(outDir, `${mode}-${stamp}.json`), JSON.stringify({ mode, base, k, at: new Date().toISOString(), results: results.map(slim) }, null, 1));
   }
   const markdown = sections.join("\n");

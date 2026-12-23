@@ -67,3 +67,11 @@ export interface Transcript {
 export function isYes(move: UserMove): boolean {
   return move.kind === "approve" || (move.kind === "say" && /^yes\b/i.test(move.text));
 }
+
+/** What the drivers need: who the user is, what they say first, and how they answer from then on. */
+export interface Conversation {
+  id: number;
+  profile: { diet: string; allergens: string[]; city: string; budget?: number };
+  first: string;
+  next: (t: Transcript) => UserMove | { kind: "stop"; reason: string };
+}
