@@ -39,6 +39,16 @@ export function isRetryable(e: unknown): boolean {
   return /RESOURCE_EXHAUSTED|UNAVAILABLE|high demand|rate limit|overloaded|NOT_FOUND|503|429|404/i.test(String(e));
 }
 
+/**
+ * One line for the logs. Gemini's quota errors bury the useful part (which
+ * limit, per minute or per day) at the end of a long message.
+ */
+export function failureSummary(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  const quota = /limit: (\d+), model: [^,]+, description: ([^.]+)/.exec(text);
+  return quota ? `quota: ${quota[2]} (limit ${quota[1]})` : text.slice(0, 120);
+}
+
 function deadline<T>(work: Promise<T>, ms: number, modelId: string, onTimeout: () => void): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
@@ -86,7 +96,7 @@ export function withFallback(models: LanguageModelV4[], opts: FallbackOptions = 
         if (!isRetryable(e)) throw e;
         last = e;
         coolingUntil.set(m.modelId, Date.now() + cooldownMs);
-        console.warn(`[genie] ${m.modelId} skipped: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
+        console.warn(`[genie] ${m.modelId} skipped: ${failureSummary(e)}`);
       }
     }
     throw last;

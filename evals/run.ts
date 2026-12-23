@@ -2,11 +2,12 @@
  * Runs the 40 sample intents and the multi-turn scenarios against the live
  * site, and grades them on the database state recorded after every turn.
  *
- *   npx tsx evals/run.ts --mode both --k 1 [--set all|intents|scenarios] [--ids 1,5,101] [--concurrency 3] [--base https://...]
+ *   npx tsx evals/run.ts --mode both --k 1 [--set all|intents|scenarios] [--ids 1,5,101] [--concurrency 3] [--rpm 12] [--base https://...]
  *
  * genie:   Genie end to end through /api/chat.
  * foreign: a generic agent that only has Twiggy's MCP tools and server instructions.
  * k:       trials per conversation; pass^k counts the ones that succeeded in all k.
+ * rpm:     paces the generic agent's model calls (free-tier limits are per minute).
  *
  * Writes evals/results/<mode>-<time>.json and a Markdown report (also to the
  * GitHub Actions job summary when running there).
@@ -16,6 +17,7 @@ import path from "node:path";
 import { runForeign } from "./drivers/foreign";
 import { runGenie } from "./drivers/genie";
 import { grade, type Grade } from "./grade";
+import { setPace } from "./pace";
 import { describeOutcome, loadIntents, planFor, type Plan } from "./plan";
 import { SCENARIOS, scenarioConversation, type Scenario } from "./scenarios";
 import type { Conversation, Mode, Transcript } from "./transcript";
@@ -231,6 +233,7 @@ async function main() {
   const modes: Mode[] = modeArg === "both" ? ["genie", "foreign"] : [modeArg as Mode];
   const k = Number(arg("k", "1"));
   const concurrency = Number(arg("concurrency", "3"));
+  setPace(Number(arg("rpm", "0"))); // the generic agent's model calls per minute (0 = no limit)
   const set = arg("set", "all");
   const ids = arg("ids", "")
     .split(",")

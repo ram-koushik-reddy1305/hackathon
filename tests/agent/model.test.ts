@@ -1,7 +1,7 @@
 import { APICallError, type LanguageModelV4, type LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { isRetryable, resetModelCooldowns, withFallback } from "@/agent/model";
+import { failureSummary, isRetryable, resetModelCooldowns, withFallback } from "@/agent/model";
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -102,5 +102,15 @@ describe("Genie's model chain", () => {
     expect(isRetryable(new Error("RESOURCE_EXHAUSTED: quota"))).toBe(true);
     expect(isRetryable(new Error("This model is currently experiencing high demand"))).toBe(true);
     expect(isRetryable(new Error("Invalid argument"))).toBe(false);
+  });
+});
+
+describe("failure summaries in the logs", () => {
+  it("pulls out which quota ran out", () => {
+    const message =
+      "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits.\n" +
+      "* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.";
+    expect(failureSummary(new Error(message))).toBe("quota: Generate content requests per day limit exceeded on Free Tier (limit 20)");
+    expect(failureSummary(new Error("This model is currently experiencing high demand."))).toBe("This model is currently experiencing high demand.");
   });
 });

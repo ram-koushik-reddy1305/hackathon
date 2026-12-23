@@ -20,6 +20,10 @@ on:
         description: Conversations at once
         required: false
         default: "3"
+      rpm:
+        description: Generic agent's model calls per minute (0 for no limit)
+        required: false
+        default: "12"
       base_url:
         description: Site to test
         required: false
@@ -37,12 +41,13 @@ jobs:
           cache: npm
       - run: npm ci
       # Inputs go through env, never straight into the shell line.
-      - run: npx tsx evals/run.ts --mode "$MODE" --k "$K" --ids "$IDS" --concurrency "$CONCURRENCY" --base "$BASE_URL"
+      - run: npx tsx evals/run.ts --mode "$MODE" --k "$K" --ids "$IDS" --concurrency "$CONCURRENCY" --rpm "$RPM" --base "$BASE_URL"
         env:
           MODE: ${{ inputs.mode }}
           K: ${{ inputs.k }}
           IDS: ${{ inputs.ids }}
           CONCURRENCY: ${{ inputs.concurrency }}
+          RPM: ${{ inputs.rpm }}
           BASE_URL: ${{ inputs.base_url }}
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
       - uses: actions/upload-artifact@v4

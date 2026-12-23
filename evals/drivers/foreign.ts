@@ -8,6 +8,7 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import { generateText, isStepCount, type ModelMessage, type ToolSet } from "ai";
 import { genieModel } from "../../src/agent/model";
 import { dbState, evalToken, isTransient, placedIn, previewIn, sleep, toolEvent } from "../api";
+import { paced } from "../pace";
 import type { Conversation, ToolEvent, Transcript, UserMove } from "../transcript";
 
 function systemPrompt(serverInstructions?: string): string {
@@ -27,7 +28,8 @@ export async function runForeign(base: string, convo: Conversation, trial: numbe
   try {
     const tools = (await mcp.tools()) as ToolSet;
     const system = systemPrompt(mcp.instructions);
-    const model = genieModel();
+    const chain = genieModel();
+    const model = paced(chain);
     const history: ModelMessage[] = [];
     let move: UserMove = { kind: "say", text: convo.first };
 
@@ -77,7 +79,7 @@ export async function runForeign(base: string, convo: Conversation, trial: numbe
         ms: Date.now() - started,
         tokensIn: result?.totalUsage.inputTokens ?? 0,
         tokensOut: result?.totalUsage.outputTokens ?? 0,
-        model: model.lastModelId() ?? undefined,
+        model: chain.lastModelId() ?? undefined,
         error,
         ordersAfter: db.orders,
         cartAfter: db.cart,
