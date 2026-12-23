@@ -3,19 +3,28 @@ import { APICallError, type LanguageModelV4, type LanguageModelV4CallOptions, ty
 
 /**
  * Genie runs on free-tier Gemini, which is fast when it answers and erratic when
- * it doesn't. Measured from GitHub Actions on 22 Dec 2026 (scripts/diagnose.ts):
+ * it doesn't. Measured from GitHub Actions on 22-23 Dec 2026 (scripts/diagnose.ts):
  *
- *   gemini-3.5-flash-lite          plain 2-3 s, with a tool call 5-7 s
- *   gemini-3.1-flash-lite-preview  plain 0.4-0.6 s, with a tool call 2-4 s
+ *   gemini-3.5-flash-lite          plain 2-5 s, with a tool call 2-7 s
+ *   gemini-3.1-flash-lite-preview  plain 0.4-0.6 s, with a tool call 1.5-4 s
+ *   gemini-3-flash-preview         plain 0.9 s, with a tool call 2 s
  *   gemini-3.6-flash               503 "high demand"
  *   gemini-3.8-flash               503 "high demand", or 80-97 s for a tool call
  *
  * So the chain is ordered by measured speed, every attempt has a deadline for
  * its first real output, and a model that fails sits out for two minutes so
- * the next steps of the same conversation don't wait on it again.
- * GENIE_MODELS overrides the order without a deploy.
+ * the next steps of the same conversation don't wait on it again. Free-tier
+ * limits are per model, so each extra model that answers is extra capacity
+ * when the first ones are rate-limited. GENIE_MODELS overrides the order
+ * without a deploy.
  */
-export const DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.6-flash", "gemini-3.8-flash"];
+export const DEFAULT_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite-preview",
+  "gemini-3-flash-preview",
+  "gemini-3.6-flash",
+  "gemini-3.8-flash",
+];
 
 export interface FallbackOptions {
   /** How long a streaming attempt may take to produce its first output. */

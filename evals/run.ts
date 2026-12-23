@@ -27,6 +27,7 @@ import { nextMove } from "./user";
 const PRICES: Record<string, { input: number; output: number }> = {
   "gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },
   "gemini-3.1-flash-lite-preview": { input: 0.25, output: 1.5 },
+  "gemini-3-flash-preview": { input: 0.5, output: 3 },
   "gemini-3.6-flash": { input: 0.75, output: 3.75 }, // introductory price through 31 Dec 2026
 };
 
