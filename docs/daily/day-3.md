@@ -100,6 +100,14 @@ features. Everything below is live and covered by tests.
    site was out until the 13:30 IST reset and said "try again in a moment", which was wrong. Fixes: a
    third fast model in the chain (`gemini-3-flash-preview`, found by listing the models the key can
    call); an honest message with the reset time; eval runs kept small and away from judging days.
+6. **A "yes" to one bill paid for a bigger one (generic agent, after the reset).** In the confirming
+   run, the generic agent answered "Yes, place it" to a ₹572 bill by adding the usual again and paying
+   ₹1,144 in the same turn. A stricter grader check (every order must be the bill last shown) also
+   found the same mistake in run 2, which had passed. Genie's gate already prevents it; the server
+   can't, since it never sees the conversation (see EVALS.md, finding 5).
+
+After the fixes, the confirming runs: Genie 9/9 and pass^3 2/2 on the ₹2,000 and dessert intents;
+the generic agent 8/9, and every order above ₹2,000 came after two confirmations.
 
 ## 7. Questions you should be able to answer
 

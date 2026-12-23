@@ -129,7 +129,7 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | M3 MCP server with confirmation flow | ✅ Live at `/mcp`; checked after every deploy with MCP Inspector (both protocol eras) |
 | M4 Genie agent | ✅ Live: orders through our own MCP server, asks one question when needed, edits the cart in conversation ("make it two", "swap it for something less spicy"), shows the bill and waits for "yes" (enforced in code), extra approval above ₹2,000 |
 | M5 Guardrails in code | ✅ Server refuses allergens and diet breaks, needs acknowledgement over budget, and above ₹2,000 refuses the first `place_order` so the agent must ask again; injections removed |
-| M6 Evals | ✅ All 40 intents plus multi-turn scenarios, graded on database state, in two modes (Genie, and a generic agent with only the MCP server); success, pass^k, violations, tool calls, latency, tokens, cost. See [EVALS.md](EVALS.md) |
+| M6 Evals | ✅ All 40 intents plus multi-turn scenarios, graded on database state, in two modes (Genie, and a generic agent with only the MCP server); success, pass^k, violations, tool calls, latency, tokens, cost. Genie: 42/43 on the last full run (the miss was a grader bug), 9/9 after the fixes, 0 rule violations in any run. See [EVALS.md](EVALS.md) |
 | G1 Streaming + tool trace | ✅ Streaming replies, every MCP call shown (refusals in red), server-side audit log |
 | G2 Preference memory | ✅ "Your usual" from order history and remembered tastes, as MCP tools, in Genie's context, and on the profile page |
 | G3 Live tracking | ✅ Server-sent events: the order's progress updates live in the chat, the side panel and the order page |
