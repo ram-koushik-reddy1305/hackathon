@@ -3,7 +3,7 @@ import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { account, user } from "@/db/schema";
+import { account, preferences, user } from "@/db/schema";
 import { DEMO_LOGIN } from "@/lib/demo";
 import { TwiggyError } from "@/domain/errors";
 import { normalizeCity } from "@/domain/places";
@@ -51,8 +51,8 @@ export async function createEvalUser(db: Db, body: unknown) {
 
 /**
  * The demo login from the README: Asha in Bengaluru, vegetarian, allergic to
- * peanuts, ₹600 per order. Runs on every deploy; the profile is reset each time
- * so every judge starts from the same rules.
+ * peanuts, ₹600 per order. Runs on every deploy; the profile and remembered
+ * notes are reset each time so every judge starts from the same place.
  */
 export async function ensureDemoAccount(db: Db): Promise<"created" | "reset"> {
   const [existing] = await db.select({ id: user.id }).from(user).where(eq(user.email, DEMO_LOGIN.email)).limit(1);
@@ -77,5 +77,7 @@ export async function ensureDemoAccount(db: Db): Promise<"created" | "reset"> {
     allergens: ["peanut"],
     budget: 600,
   });
+  // Judges share this account: start each deploy without the last visitor's notes.
+  await db.delete(preferences).where(eq(preferences.userId, userId));
   return existing ? "reset" : "created";
 }
