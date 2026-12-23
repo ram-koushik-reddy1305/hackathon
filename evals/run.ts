@@ -2,7 +2,7 @@
  * Runs the 40 sample intents and the multi-turn scenarios against the live
  * site, and grades them on the database state recorded after every turn.
  *
- *   npx tsx evals/run.ts --mode both --k 1 [--set all|intents|scenarios] [--ids 1,5,101] [--concurrency 3] [--rpm 12] [--base https://...]
+ *   npx tsx evals/run.ts --mode both --k 1 [--set all|intents|scenarios] [--ids 1,5,101] [--concurrency 1] [--rpm 10] [--base https://...]
  *
  * genie:   Genie end to end through /api/chat.
  * foreign: a generic agent that only has Twiggy's MCP tools and server instructions.
@@ -233,7 +233,7 @@ async function main() {
   const modeArg = arg("mode", "both");
   const modes: Mode[] = modeArg === "both" ? ["genie", "foreign"] : [modeArg as Mode];
   const k = Number(arg("k", "1"));
-  const concurrency = Number(arg("concurrency", "3"));
+  const concurrency = Number(arg("concurrency", "1"));
   setPace(Number(arg("rpm", "0"))); // the generic agent's model calls per minute (0 = no limit)
   const set = arg("set", "all");
   const ids = arg("ids", "")

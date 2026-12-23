@@ -17,13 +17,13 @@ on:
         required: false
         default: ""
       concurrency:
-        description: Conversations at once
+        description: Conversations at once (the live site shares the free-tier quota)
         required: false
-        default: "3"
+        default: "1"
       rpm:
         description: Generic agent's model calls per minute (0 for no limit)
         required: false
-        default: "12"
+        default: "10"
       base_url:
         description: Site to test
         required: false

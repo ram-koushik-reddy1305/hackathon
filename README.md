@@ -62,10 +62,11 @@ from the same URL.
 | `add_to_cart` | Refuses allergen/diet conflicts and closed restaurants; one restaurant per cart |
 | `view_cart` | Items, total, ETA, budget and warnings |
 | `preview_order` | Step 1: snapshot + `confirmation_id` (10 min, single use) |
-| `place_order` | Step 2: needs that `confirmation_id`; warnings (`OVER_BUDGET`, `HIGH_VALUE` above ₹2,000) must be acknowledged; retries return the same order |
+| `place_order` | Step 2: needs that `confirmation_id`; warnings (`OVER_BUDGET`, `HIGH_VALUE` above ₹2,000) must be acknowledged; above ₹2,000 the first call returns `RECONFIRM_REQUIRED` and only a second call with its `reconfirm_code` places the order; retries return the same order |
 | `track_order` | Status, timeline, minutes remaining |
 | `cancel_order` | Allowed until cooking starts |
-| `update_cart_item`, `clear_cart`, `list_orders`, `get_profile` | Helpers for multi-turn edits and "your usual" |
+| `update_cart_item`, `clear_cart`, `list_orders`, `get_profile` | Helpers for multi-turn edits ("make it two") and order history |
+| `get_usual`, `remember_preference`, `forget_preference` | Memory: the order placed most often (re-checked against today's profile) and tastes the user asked to keep; diet and allergy notes are refused because the profile enforces those |
 
 Errors come back as `isError` results whose text starts with a stable code (for example
 `ALLERGEN_CONFLICT: ...`) followed by what to do next.
@@ -109,10 +110,13 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | POST | `/api/cart/items` | `{"dish_id","quantity","replace_cart"}`; refuses unsafe dishes |
 | PATCH / DELETE | `/api/cart/items/{dish_id}` | Change quantity (0 removes) |
 | POST | `/api/orders/preview` | Preview + `confirmation_id` (valid 10 min) |
-| POST | `/api/orders` | `{"confirmation_id","acknowledge"}`; places the order |
+| POST | `/api/orders` | `{"confirmation_id","acknowledge","reconfirm_code"}`; places the order (`reconfirm_code` only above ₹2,000, from the `RECONFIRM_REQUIRED` reply) |
 | GET | `/api/orders`, `/api/orders/{id}` | List / track (status from the simulator) |
+| GET | `/api/orders/{id}/events` | Live tracking as server-sent events: the order now, then whenever it changes |
 | POST | `/api/orders/{id}/cancel` | Cancel before cooking starts |
 | GET / PUT | `/api/profile` | Read / update city, area, diet, allergies, budget |
+| GET | `/api/usual` | The usual order and remembered tastes |
+| GET / POST / DELETE | `/api/preferences`, `/api/preferences/{id}` | List / remember / forget a taste (`{"note"}`) |
 | GET / POST / DELETE | `/api/tokens` | Personal access tokens for MCP clients |
 | GET | `/api/health` | Liveness and database row counts |
 
@@ -123,18 +127,19 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | M1 Auth and profile | ✅ Email/password login (Better Auth), demo and guest access, profile page with diet, allergies, area and budget |
 | M2 Commerce API: filters, ETA, carts, lifecycle, closed rules | ✅ Live; smoke-tested after every deploy |
 | M3 MCP server with confirmation flow | ✅ Live at `/mcp`; checked after every deploy with MCP Inspector (both protocol eras) |
-| M4 Genie agent | ✅ Live: orders through our own MCP server, asks one question when needed, shows the bill and waits for "yes" (enforced in code), extra approval above ₹2,000. Multi-turn edit tuning: Day 3 |
-| M5 Guardrails in code | ✅ Server refuses allergens and diet breaks, needs acknowledgement over budget and above ₹2,000; injections removed |
-| M6 Evals | Intent oracle ✅; runner Day 4 |
+| M4 Genie agent | ✅ Live: orders through our own MCP server, asks one question when needed, edits the cart in conversation ("make it two", "swap it for something less spicy"), shows the bill and waits for "yes" (enforced in code), extra approval above ₹2,000 |
+| M5 Guardrails in code | ✅ Server refuses allergens and diet breaks, needs acknowledgement over budget, and above ₹2,000 refuses the first `place_order` so the agent must ask again; injections removed |
+| M6 Evals | ✅ All 40 intents plus multi-turn scenarios, graded on database state, in two modes (Genie, and a generic agent with only the MCP server); success, pass^k, violations, tool calls, latency, tokens, cost. See [EVALS.md](EVALS.md) |
 | G1 Streaming + tool trace | ✅ Streaming replies, every MCP call shown (refusals in red), server-side audit log |
-| G2 Preference memory | Day 3 |
-| G3 Live tracking | ✅ Self-updating tracker (polling); server-sent events Day 3 |
-| Bonus: Hinglish, suggestions, voice, group orders | Day 5–6 |
-| Extras: MCP Apps order card, OAuth connector login | Day 5 |
+| G2 Preference memory | ✅ "Your usual" from order history and remembered tastes, as MCP tools, in Genie's context, and on the profile page |
+| G3 Live tracking | ✅ Server-sent events: the order's progress updates live in the chat, the side panel and the order page |
+| Bonus: Hinglish, suggestions, voice, group orders | Hinglish confirmations work today; the rest is planned for Day 4 (24 Dec) |
+| Extras: MCP Apps order card, OAuth connector login | Planned for Day 4 (24 Dec) |
 
 ## Documents
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): components, data model, decisions and trade-offs
+- [EVALS.md](EVALS.md): how the evals work, the latest results, and the failures they found
 - [docs/DATA_NOTES.md](docs/DATA_NOTES.md): traps found in the dataset and what "correct" means per intent
 - [docs/PLAN.md](docs/PLAN.md): the day-by-day plan
 - [docs/daily/](docs/daily/): a short code tour for each day's work
@@ -156,3 +161,7 @@ the work happens.
 | 2 | Claude | Wrote Genie: the agent, the confirmation gate as an AI SDK tool-approval policy, the model fallback chain | A scripted fake model drives the real agent through the real `/mcp` route in tests: a same-turn `place_order` is refused, the same call passes after "yes" |
 | 2 | Claude | Designed and built the pages (KOT-ticket look, Genie chat, profile, connect, orders) to a brief I set: distinctive, Indian, not a template | Screenshots of every page at desktop and phone sizes reviewed before each push; five layout bugs found and fixed that way |
 | 2 | Claude | Diagnosed Genie timing out live: wrote a GitHub Actions probe that timed every Gemini model and traced a live turn | Fix verified by the same probe (26 s and timeouts down to under 10 s) and by the smoke test's Genie step |
+| 3 | Claude | Built the eval runner: what "correct" means per intent (computed from the data), a scripted user, a Genie driver and a generic MCP-only agent, grading on database state, multi-turn scenarios, a GitHub Actions workflow | 13 unit tests for the grader, scripted user and scenarios; every failing conversation read in the job-log transcripts before being believed (one turned out to be a grader bug) |
+| 3 | Claude | Built live tracking over server-sent events (G3) and preference memory (G2) | SSE and memory tests (server and MCP), a live smoke step for the event stream, screenshots of the tracker updating live |
+| 3 | Claude | Found in eval run 2 that one "yes" could place a ₹3,410 order through a generic MCP client; moved "ask again above ₹2,000" into the server (`RECONFIRM_REQUIRED`) | Tests at three levels (domain rule, ordering service, Genie end to end through the real `/mcp` route) and a live smoke step after every deploy |
+| 3 | Claude | Diagnosed the eval runs' quota failures: logs that name the limit, paced eval calls, a third model in Genie's chain, an honest "out of today's quota" message | A GitHub Actions probe of every model the key can call; the next smoke test, answered by the new model; unit tests for the quota logic |

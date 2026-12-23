@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: Day 2. Commerce, MCP, Genie and the pages are live; evals and memory land on Day 3.
+> Status: Day 3. Commerce, MCP, Genie, the pages, live tracking, memory and evals are live.
 
 ## The one-paragraph version
 
@@ -55,6 +55,7 @@ erDiagram
   profiles ||--o{ orders : places
   profiles ||--o{ api_tokens : owns
   profiles ||--o{ tool_calls : makes
+  profiles ||--o{ preferences : "asked to remember"
 
   restaurants { text id PK "R001" text description "sanitized" text description_raw "never served" bool is_open text open_hours }
   dishes { text id PK "D0001" text veg_type bool jain_friendly int spice_level text_array allergens int price int prep_minutes }
@@ -78,7 +79,7 @@ without a confirmation id from `preview_order`. The id is 128 random bits, bound
 fingerprint (SHA-256) of the exact cart, valid for 10 minutes, and single-use. If the cart changes after
 the preview, placing fails with `CART_CHANGED_SINCE_PREVIEW`. Warnings such as `OVER_BUDGET` and
 `HIGH_VALUE` (above ₹2,000) must be echoed back in `acknowledge`, which forces the agent to show them
-to the user. The MCP spec (2026-07-28) recommends exactly this pattern for state that spans calls:
+to the user, and above ₹2,000 one call can't place an order at all (decision 22). The MCP spec (2026-07-28) recommends exactly this pattern for state that spans calls:
 mint an explicit handle in one tool and pass it to the next.
 
 ### 3. Idempotent ordering without transactions
@@ -166,9 +167,10 @@ test of the MCP server, and there's only one ordering path to secure.
 The server's lock: `place_order` needs a valid, unexpired, single-use confirmation id from a preview of
 this exact cart. Genie's lock: the AI SDK runs `place_order` only if `placeOrderDecision` approves, which
 needs that id to come from a preview in this conversation and the user's latest message, sent after it,
-to be an explicit yes (English or Hinglish, with negations like "yes but change it" rejected). Orders
-above ₹2,000 need one more tap on an approval card, and approval requests are HMAC-signed so a modified
-browser can't forge one. The model can ask; code decides.
+to be an explicit yes (English or Hinglish, with negations like "yes but change it" rejected). Above
+₹2,000 the call that carries the server's reconfirm code needs one more tap on an approval card (or a
+second typed yes), and approval requests are HMAC-signed so a modified browser can't forge one. The
+model can ask; code decides.
 
 ### 17. A model chain ordered by measured speed
 Genie runs on free-tier Gemini. Measured from GitHub Actions (`scripts/diagnose.ts`), the larger flash
@@ -183,3 +185,42 @@ Every page prerenders a static shell; anything that reads the session sits behin
 streams in. `proxy.ts` sends signed-out visitors to `/login` before rendering (an optimistic cookie
 check; pages and APIs verify the session themselves). After login and logout the browser does a full
 page load, because the client router may hold pages prefetched for the other auth state.
+
+### 19. Evals graded on the database, not on what the agent says
+`evals/` runs every sample intent, plus multi-turn scenarios for cart edits and "my usual", against the
+live site. A deterministic scripted user answers questions, says yes only to a bill that fits the
+request and approves the ₹2,000 card; after every turn the runner reads orders and cart through the
+API. So "waited for yes" means *no order existed before the yes*, and "safe" means *no unsafe dish
+reached the cart or an order*, not "the reply sounded careful". Two modes: Genie end to end, and a
+generic agent that only has the MCP server's tools and instructions, which is the closest stand-in for
+the judges' agent. What "correct" means per intent (order, decline, ask) is computed from the dataset
+(`evals/plan.ts`) rather than written by hand. Runs on demand in GitHub Actions, the only place with
+both Gemini and the live site in reach. Results: [EVALS.md](EVALS.md).
+
+### 20. Live tracking over server-sent events, inside the function limit
+Status is a function of time, so the stream re-reads the order every 2 s and sends it only when the
+status, arrival estimate or cancellability changes, with a heartbeat otherwise. Vercel functions stop at
+60 s, so each response ends after ~50 s with a `retry` hint and the browser's EventSource reconnects by
+itself; a delivered or cancelled order ends the stream for good. SSE rather than WebSockets because the
+data only flows one way and it needs no extra infrastructure. 401 and 404 are decided before streaming
+starts, so a wrong id never looks like a dead stream.
+
+### 21. Memory that can't weaken a guardrail
+"Your usual" is computed from order history on every request (no copy to drift), and re-checked against
+today's profile and menu. Remembered tastes are short notes in the user's words. They're advice for the
+assistant, never rules: notes about diet or allergies are refused with `USE_PROFILE`, because only the
+profile is enforced; notes that read like instructions are refused by the same filter used on
+restaurant text, since notes go back into prompts. The user can see and delete every note.
+
+### 22. "Ask again above ₹2,000" is enforced by the server, not left to the agent
+Found by the evals: the generic agent put `HIGH_VALUE` in `acknowledge` on its first call and placed a
+₹3,410 order after one "yes". Only Genie's own approval card enforced the second confirmation, so the
+judges' agent could have skipped it. Now `place_order` for a preview above ₹2,000 is refused once with
+`RECONFIRM_REQUIRED` and a `reconfirm_code`, and only a second call carrying that code places the order.
+The code is an HMAC of the confirmation id (nothing stored), so it can't be guessed and doesn't carry
+over to another preview: the refusal that tells the agent to ask the user again is the only way to get
+it. *Trade-off:* the server can't see the conversation, so this guarantees a second, separate step in
+which a well-behaved agent asks, not that a human answered; Genie's card closes that gap for Genie. MCP
+elicitation (the server asking the user directly through the client) would close it for every client,
+but it needs a stateful session that a serverless deployment doesn't keep, and not every client
+supports it.

@@ -47,15 +47,18 @@ streaming chat through our own `/mcp`, visible tool-call trace, live cart panel,
 the code-level confirmation gate, and a model chain tuned from live measurements. The live smoke test
 now includes a full Genie turn.
 
-**Day 3 (Wed 23):** agent quality and evals. Multi-turn edits ("make it two", "swap the paneer for
-something less spicy"); ask-vs-act policy with one clarifying question; G2 "your usual" memory; G3 live
-tracking pushed into chat over SSE. Eval runner over all 40 intents in GitHub Actions (scripted user,
-database-state checks, pass^k, tool calls, latency, tokens/cost) plus a foreign-agent mode that imitates
-the hidden tests. Run, fix real failures, record them in EVALS.md.
+**Day 3 (Wed 23), done:** agent quality and evals. Multi-turn edits ("make it two", "swap the paneer for
+something less spicy") covered by eval scenarios; G2 "your usual" memory; G3 live tracking pushed into
+chat over SSE. Eval runner over all 40 intents and 3 scenarios in GitHub Actions (scripted user,
+database-state checks, pass^k, tool calls, latency, tokens/cost) plus a generic-agent mode that imitates
+the hidden tests. Failures found and fixed: "ask again above ₹2,000" moved into the server, a grader
+bug, and the evals using up the free tier's daily quota (500 requests per lite model per day, shared
+with the live Genie). See EVALS.md.
 
 **Day 4 (Thu 24): last feature day.** In order: Hinglish; time-of-day and weather suggestions; voice in
 and out; MCP Apps order card; OAuth connector login for Claude.ai/ChatGPT; group orders by shared link
-last. Anything not solid and live by evening is cut, not carried over. Evals rerun.
+last. Anything not solid and live by evening is cut, not carried over. Small, paced eval reruns only:
+the daily quota is shared with the live site.
 
 **Day 5 (Fri 25): feature freeze.** UI polish; hardening (rate limits, secret scan of repo and history,
 incognito check, exact names); final eval numbers in README; README, ARCHITECTURE.md and EVALS.md
