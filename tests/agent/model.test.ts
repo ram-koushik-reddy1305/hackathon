@@ -1,7 +1,7 @@
 import { APICallError, type LanguageModelV4, type LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { failureSummary, isRetryable, resetModelCooldowns, withFallback } from "@/agent/model";
+import { AllModelsFailed, failureSummary, isRetryable, nextQuotaReset, resetModelCooldowns, withFallback } from "@/agent/model";
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -81,6 +81,14 @@ describe("Genie's model chain", () => {
     expect(model.lastModelId()).toBe("d");
   });
 
+  it("says why every model failed when none could answer", async () => {
+    const model = withFallback([failing("a", 429), failing("b", 503)] as LanguageModelV4[]);
+    const error = await Promise.resolve(model.doGenerate({ prompt: [] } as never)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AllModelsFailed);
+    expect((error as AllModelsFailed).failures.map((f) => f.modelId)).toEqual(["a", "b"]);
+    expect(isRetryable(error)).toBe(true);
+  });
+
   it("stops on errors that another model won't fix", async () => {
     const model = withFallback([failing("a", 400), working("b")] as LanguageModelV4[]);
     await expect(model.doGenerate({ prompt: [] } as never)).rejects.toThrow("a failed");
@@ -112,5 +120,30 @@ describe("failure summaries in the logs", () => {
       "* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.";
     expect(failureSummary(new Error(message))).toBe("quota: Generate content requests per day limit exceeded on Free Tier (limit 20)");
     expect(failureSummary(new Error("This model is currently experiencing high demand."))).toBe("This model is currently experiencing high demand.");
+  });
+});
+
+describe("running out of the free daily quota", () => {
+  const quota = (window: "day" | "minute", limit: number) =>
+    new Error(`You exceeded your current quota.\n* Quota exceeded for metric: x, limit: ${limit}, model: m, description: Generate content requests per ${window} limit exceeded on Free Tier. See docs.`);
+
+  it("is out for the day only when no model is merely over a per-minute limit", () => {
+    const daily = new AllModelsFailed([
+      { modelId: "lite", error: quota("day", 500) },
+      { modelId: "big", error: new Error("This model is currently experiencing high demand.") },
+    ]);
+    expect(daily.outOfDailyQuota).toBe(true);
+    const minute = new AllModelsFailed([
+      { modelId: "lite", error: quota("day", 500) },
+      { modelId: "preview", error: quota("minute", 5) },
+    ]);
+    expect(minute.outOfDailyQuota).toBe(false);
+  });
+
+  it("resets at midnight Pacific time, which is 1:30 pm in India in December", () => {
+    expect(nextQuotaReset(new Date("2026-12-23T06:30:00Z")).toISOString()).toBe("2026-12-23T08:00:00.000Z");
+    expect(nextQuotaReset(new Date("2026-12-23T08:30:00Z")).toISOString()).toBe("2026-12-24T08:00:00.000Z");
+    // Pacific summer time: midnight is 07:00 UTC.
+    expect(nextQuotaReset(new Date("2026-07-01T12:00:00Z")).toISOString()).toBe("2026-07-02T07:00:00.000Z");
   });
 });

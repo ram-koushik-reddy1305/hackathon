@@ -2,7 +2,8 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import { createAgentUIStreamResponse, type ToolSet, type UIMessage } from "ai";
 import { createGenieAgent, describeUsual } from "@/agent/genie";
 import { withoutUnfinishedToolCalls } from "@/agent/history";
-import { genieModel, isRetryable } from "@/agent/model";
+import { AllModelsFailed, genieModel, isRetryable, nextQuotaReset } from "@/agent/model";
+import { formatIst } from "@/domain/hours";
 import { authenticate, errorResponse, readJson } from "@/server/http";
 import { createContext } from "@/server/context";
 import { getUsual } from "@/server/memory";
@@ -59,6 +60,12 @@ export async function POST(req: Request) {
       // The default is "An error occurred." Say whether trying again will help, without exposing internals.
       onError: (error) => {
         console.error("[genie] turn failed:", error instanceof Error ? error.message : error);
+        if (error instanceof AllModelsFailed && error.outOfDailyQuota) {
+          return (
+            `Genie has used up today's free AI quota. It resets at ${formatIst(nextQuotaReset())} IST. ` +
+            "Assistants you connect to Twiggy (see Connect) can still search and order."
+          );
+        }
         return isRetryable(error)
           ? "Genie's AI service is busy right now. Please try again in a moment."
           : "Genie ran into a problem answering that. Please try again.";

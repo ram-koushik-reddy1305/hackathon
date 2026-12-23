@@ -43,7 +43,7 @@ export class NoAnswerInTime extends Error {
 
 /** Worth trying the next model: rate limits, outages, models this key can't use (404), and deadlines. */
 export function isRetryable(e: unknown): boolean {
-  if (e instanceof NoAnswerInTime) return true;
+  if (e instanceof NoAnswerInTime || e instanceof AllModelsFailed) return true;
   if (APICallError.isInstance(e)) return e.statusCode === 429 || e.statusCode === 404 || (e.statusCode ?? 0) >= 500 || e.isRetryable;
   return /RESOURCE_EXHAUSTED|UNAVAILABLE|high demand|rate limit|overloaded|NOT_FOUND|503|429|404/i.test(String(e));
 }
@@ -56,6 +56,33 @@ export function failureSummary(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
   const quota = /limit: (\d+), model: [^,]+, description: ([^.]+)/.exec(text);
   return quota ? `quota: ${quota[2]} (limit ${quota[1]})` : text.slice(0, 120);
+}
+
+/** Every model in the chain failed for this call; why each one did. */
+export class AllModelsFailed extends Error {
+  constructor(readonly failures: Array<{ modelId: string; error: unknown }>) {
+    super(`No model could answer: ${failures.map((f) => `${f.modelId} (${failureSummary(f.error)})`).join("; ")}`);
+    this.name = "AllModelsFailed";
+  }
+
+  /**
+   * True when trying again today won't help: some model has used its free daily
+   * limit and none is merely over a per-minute one. (The large models' 503s
+   * don't change that: they rarely answer anyway.)
+   */
+  get outOfDailyQuota(): boolean {
+    const why = this.failures.map((f) => failureSummary(f.error));
+    return why.some((w) => /per day/i.test(w)) && !why.some((w) => /per minute/i.test(w));
+  }
+}
+
+/** When Gemini's free daily limits reset: midnight Pacific time. */
+export function nextQuotaReset(now = new Date()): Date {
+  const wall = (timeZone: string) => new Date(now.toLocaleString("en-US", { timeZone }));
+  const offsetMs = wall("America/Los_Angeles").getTime() - wall("UTC").getTime(); // -8 h, or -7 h in summer
+  const pacific = new Date(now.getTime() + offsetMs); // Pacific wall-clock time, read as UTC
+  const midnight = Date.UTC(pacific.getUTCFullYear(), pacific.getUTCMonth(), pacific.getUTCDate() + 1);
+  return new Date(midnight - offsetMs);
 }
 
 function deadline<T>(work: Promise<T>, ms: number, modelId: string, onTimeout: () => void): Promise<T> {
@@ -91,7 +118,7 @@ export function withFallback(models: LanguageModelV4[], opts: FallbackOptions = 
     const now = Date.now();
     const ready = models.filter((m) => (coolingUntil.get(m.modelId) ?? 0) <= now);
     const resting = models.filter((m) => (coolingUntil.get(m.modelId) ?? 0) > now);
-    let last: unknown;
+    const failures: Array<{ modelId: string; error: unknown }> = [];
     for (const m of [...ready, ...resting]) {
       const controller = new AbortController();
       const signal = options.abortSignal ? AbortSignal.any([options.abortSignal, controller.signal]) : controller.signal;
@@ -103,12 +130,12 @@ export function withFallback(models: LanguageModelV4[], opts: FallbackOptions = 
       } catch (e) {
         if (options.abortSignal?.aborted) throw e; // the caller gave up; don't start another model
         if (!isRetryable(e)) throw e;
-        last = e;
+        failures.push({ modelId: m.modelId, error: e });
         coolingUntil.set(m.modelId, Date.now() + cooldownMs);
         console.warn(`[genie] ${m.modelId} skipped: ${failureSummary(e)}`);
       }
     }
-    throw last;
+    throw new AllModelsFailed(failures);
   }
 
   return {

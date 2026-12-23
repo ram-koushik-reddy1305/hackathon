@@ -6,7 +6,7 @@
  */
 import { createMCPClient } from "@ai-sdk/mcp";
 import { generateText, isStepCount, type ModelMessage, type ToolSet } from "ai";
-import { genieModel } from "../../src/agent/model";
+import { AllModelsFailed, genieModel } from "../../src/agent/model";
 import { dbState, evalToken, isTransient, placedIn, previewIn, sleep, toolEvent } from "../api";
 import { paced } from "../pace";
 import type { Conversation, ToolEvent, Transcript, UserMove } from "../transcript";
@@ -57,7 +57,7 @@ export async function runForeign(base: string, convo: Conversation, trial: numbe
           break;
         } catch (e) {
           error = e instanceof Error ? e.message : String(e);
-          if (!isTransient(error)) break;
+          if (!isTransient(error) || (e instanceof AllModelsFailed && e.outOfDailyQuota)) break; // waiting won't help today
         }
       }
 

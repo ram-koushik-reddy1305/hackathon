@@ -124,7 +124,7 @@ export async function runGenie(base: string, convo: Conversation, trial: number)
 
     let result = await chat(base, token, chatId, messages, continuing);
     for (const wait of [20_000, 45_000]) {
-      if (!result.error || !isTransient(result.error)) break;
+      if (!result.error || !isTransient(result.error) || /today's free AI quota/.test(result.error)) break;
       await sleep(wait);
       result = await chat(base, token, chatId, messages, continuing);
     }
