@@ -5,6 +5,7 @@ import { menuFor, searchRestaurants } from "@/domain/search";
 import { addToCart, clearCart, updateCartItem, viewCart } from "./cart";
 import { placeOrder, previewOrder } from "./checkout";
 import type { Ctx } from "./context";
+import { forgetPreference, getUsual, rememberPreference } from "./memory";
 import { cancelOrder, listOrders, trackOrder } from "./orders";
 import { profileView } from "./profiles";
 
@@ -125,6 +126,20 @@ export const ops = {
   get_profile: {
     input: z.object({}),
     run: async (ctx: Ctx) => profileView(ctx.profile),
+  },
+  get_usual: {
+    input: z.object({}),
+    run: (ctx: Ctx) => getUsual(ctx),
+  },
+  remember_preference: {
+    input: z.object({
+      note: z.string().trim().min(3).max(200).describe("A lasting taste or habit in the user's words, e.g. 'likes it extra spicy' or 'orders lunch around 1 pm'."),
+    }),
+    run: (ctx: Ctx, i: { note: string }) => rememberPreference(ctx, i.note),
+  },
+  forget_preference: {
+    input: z.object({ preference_id: z.string().trim().min(4).max(40) }),
+    run: (ctx: Ctx, i: { preference_id: string }) => forgetPreference(ctx, i.preference_id),
   },
 } as const;
 

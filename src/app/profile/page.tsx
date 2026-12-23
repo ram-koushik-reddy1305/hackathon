@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { MemoryPanel } from "@/components/memory-panel";
 import { ProfileForm, type ProfileFormValues } from "@/components/profile-form";
 import { getDb } from "@/db/client";
+import { createContext } from "@/server/context";
+import { getUsual } from "@/server/memory";
 import { getProfile } from "@/server/profiles";
 import { requireUser } from "@/server/session";
 
@@ -41,5 +44,7 @@ async function ProfileLoader({ searchParams }: { searchParams: PageProps<"/profi
         other: "",
         budget: 500,
       };
-  return <ProfileForm initial={initial} welcome={welcome === "1" || !profile} />;
+  // Memory needs a profile (the usual is re-checked against it), so first-time setup skips it.
+  const memory = profile ? <MemoryPanel initial={await getUsual(await createContext(user.id))} /> : undefined;
+  return <ProfileForm initial={initial} welcome={welcome === "1" || !profile} memory={memory} />;
 }

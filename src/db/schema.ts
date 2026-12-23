@@ -170,6 +170,18 @@ export const apiTokens = pgTable(
   (t) => [index("api_tokens_user_idx").on(t.userId)],
 );
 
+/** Tastes and habits the user asked an assistant to remember ("likes it extra spicy"). Never diet or allergies. */
+export const preferences = pgTable(
+  "preferences",
+  {
+    id: text("id").primaryKey(),
+    userId: userRef(),
+    note: text("note").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("preferences_user_idx").on(t.userId)],
+);
+
 /* ------------------------------------------------------- cart & orders */
 
 /** One active cart per user, holding dishes from one restaurant. */

@@ -139,3 +139,30 @@ export const ProfileOut = z.object({
   also_avoids: z.array(z.string()).optional(),
   budget_per_order: z.number(),
 });
+
+const PreferenceOut = z.object({ id: z.string(), note: z.string(), saved_at: z.string() });
+
+export const UsualOut = z.object({
+  usual: z
+    .object({
+      restaurant: z.object({ id: z.string(), name: z.string(), availability: z.object({ state: z.string(), can_order: z.boolean(), note: z.string() }).passthrough().nullable() }),
+      lines: z.array(
+        z.object({
+          dish_id: z.string(),
+          name: z.string(),
+          quantity: z.number(),
+          price: z.number(),
+          safe_for_you: z.boolean(),
+          blocked_reasons: z.array(z.string()).optional(),
+        }),
+      ),
+      times_ordered: z.number(),
+      last_ordered_at: z.string(),
+    })
+    .nullable(),
+  preferences: z.array(PreferenceOut),
+  next_step: z.string(),
+});
+
+export const RememberOut = PreferenceOut;
+export const ForgetOut = z.object({ forgotten: z.string() });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { LOCALITIES } from "@/domain/places";
 import { ALLERGENS, CITIES, DIETS, type Allergen, type City, type Diet } from "@/domain/types";
 import { api } from "@/lib/api";
@@ -23,7 +23,7 @@ export interface ProfileFormValues {
 const field =
   "h-11 w-full rounded-md border border-ink/20 bg-paper px-3 text-ink placeholder:text-muted/70 focus-visible:border-leaf focus-visible:outline-2 focus-visible:outline-leaf/30";
 
-export function ProfileForm({ initial, welcome }: { initial: ProfileFormValues; welcome: boolean }) {
+export function ProfileForm({ initial, welcome, memory }: { initial: ProfileFormValues; welcome: boolean; memory?: ReactNode }) {
   const router = useRouter();
   const [v, setV] = useState<ProfileFormValues>({
     ...initial,
@@ -232,6 +232,7 @@ export function ProfileForm({ initial, welcome }: { initial: ProfileFormValues; 
             </span>
           </div>
         </form>
+        {memory}
       </div>
 
       <aside aria-label="Your order rules" className="lg:pt-2">

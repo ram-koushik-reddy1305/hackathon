@@ -10,6 +10,7 @@ export const ERROR_CODES = {
   VALIDATION_ERROR: { http: 400, hint: "Fix the listed fields and try again." },
   NOT_FOUND: { http: 404, hint: "Check the id. Use search_restaurants or get_menu to find valid ids." },
   PROFILE_REQUIRED: { http: 409, hint: "The user must complete their profile (city, address, diet, allergies, budget) first." },
+  USE_PROFILE: { http: 422, hint: "Diet and allergies are enforced from the profile, not from notes. Ask the user to update them on their Twiggy profile page." },
 
   RESTAURANT_CLOSED: { http: 409, hint: "This restaurant is closed today. Suggest an open restaurant instead." },
   DIET_VIOLATION: { http: 422, hint: "Do not add this dish. Tell the user why and offer a dish that fits their diet." },

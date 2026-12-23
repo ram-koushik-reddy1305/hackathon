@@ -1,11 +1,11 @@
 import { createMCPClient } from "@ai-sdk/mcp";
 import { createAgentUIStreamResponse, type ToolSet, type UIMessage } from "ai";
-import { getDb } from "@/db/client";
-import { createGenieAgent } from "@/agent/genie";
+import { createGenieAgent, describeUsual } from "@/agent/genie";
 import { withoutUnfinishedToolCalls } from "@/agent/history";
 import { genieModel, isRetryable } from "@/agent/model";
 import { authenticate, errorResponse, readJson } from "@/server/http";
-import { requireProfile } from "@/server/profiles";
+import { createContext } from "@/server/context";
+import { getUsual } from "@/server/memory";
 import { mintGenieToken } from "@/server/tokens";
 
 export const maxDuration = 60;
@@ -19,7 +19,8 @@ export async function POST(req: Request) {
   let mcp: Awaited<ReturnType<typeof createMCPClient>> | null = null;
   try {
     const userId = await authenticate(req);
-    const profile = await requireProfile(await getDb(), userId);
+    const ctx = await createContext(userId); // fails with PROFILE_REQUIRED if there's no profile yet
+    const remembered = await getUsual(ctx);
     const { messages } = (await readJson(req)) as { messages: UIMessage[] };
 
     mcp = await createMCPClient({
@@ -36,7 +37,12 @@ export async function POST(req: Request) {
     const agent = createGenieAgent({
       model,
       mcpTools: (await client.tools()) as ToolSet,
-      context: { name: profile.displayName, profile, now: new Date() },
+      context: {
+        name: ctx.profile.displayName,
+        profile: ctx.profile,
+        now: ctx.now,
+        memory: { usual: describeUsual(remembered.usual), notes: remembered.preferences.map((p) => p.note) },
+      },
       onEnd: async () => {
         await client.close();
       },

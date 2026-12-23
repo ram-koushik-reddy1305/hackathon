@@ -87,6 +87,21 @@ describe("MCP over the 2026-07-28 protocol", () => {
     expect(tracked.data.order_id).toBe(order.data.order_id);
   });
 
+  it("remembers tastes, refuses diet notes, and returns the usual over MCP", async () => {
+    const client = await connect(await tokenFor({ diet: "veg", city: "Pune" }));
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["get_usual", "remember_preference", "forget_preference"]));
+
+    const saved = await call(client, "remember_preference", { note: "likes it extra spicy" });
+    expect(saved.isError).toBeFalsy();
+    const refused = await call(client, "remember_preference", { note: "I'm allergic to sesame" });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/^USE_PROFILE/);
+
+    const usual = await call(client, "get_usual");
+    expect(usual.data).toMatchObject({ usual: null, preferences: [{ note: "likes it extra spicy" }] });
+  });
+
   it("keeps users apart over MCP too", async () => {
     const a = await connect(await tokenFor({ diet: "nonveg", city: "Pune", budget: 5000 }));
     const b = await connect(await tokenFor({ diet: "nonveg", city: "Pune", budget: 5000 }));
