@@ -96,7 +96,7 @@ export async function listTokens(db: Db, userId: string) {
   const rows = await db
     .select()
     .from(apiTokens)
-    .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)))
+    .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt), isNull(apiTokens.grantId)))
     .orderBy(desc(apiTokens.createdAt));
   return rows.map((r) => ({ id: r.id, name: r.name, prefix: r.prefix, created_at: r.createdAt, last_used_at: r.lastUsedAt }));
 }

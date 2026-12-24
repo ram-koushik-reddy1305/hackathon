@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { CopyButton } from "@/components/copy-button";
+import { ConnectedApps } from "@/components/connect/connected-apps";
 import { TokenManager } from "@/components/connect/token-manager";
 import { getDb } from "@/db/client";
 import { siteUrl } from "@/server/auth";
+import { listConnectedApps } from "@/server/oauth";
 import { currentUser } from "@/server/session";
 import { listTokens } from "@/server/tokens";
 
@@ -23,6 +25,10 @@ const TOOLS: Array<[string, string]> = [
   ["cancel_order", "Cancel before the kitchen starts cooking."],
   ["list_orders", "Your recent orders."],
   ["get_profile", "Your diet, allergies, city and budget."],
+  ["suggest_dishes", "Ideas for right now, from the time of day and the weather where you are."],
+  ["get_usual", "What you usually order, and tastes you asked to be remembered."],
+  ["remember_preference", "Keep a taste or habit, like \u201cextra spicy\u201d."],
+  ["forget_preference", "Drop one of those."],
 ];
 
 export default function ConnectPage() {
@@ -43,9 +49,32 @@ export default function ConnectPage() {
             <code className="min-w-0 flex-1 truncate font-semibold">{url}</code>
             <CopyButton text={url} />
           </div>
-          <p className="mt-2 text-sm text-muted">Streamable HTTP. Every request needs a bearer token.</p>
+          <p className="mt-2 text-sm text-muted">Streamable HTTP. Sign in with OAuth, or send a personal token.</p>
 
-          <div className="mt-10">
+          <section aria-labelledby="oauth-h" className="mt-10 max-w-2xl">
+            <h2 id="oauth-h" className="text-xl font-semibold">
+              Add Twiggy to Claude or ChatGPT
+            </h2>
+            <p className="mt-1 text-muted">No token to copy: the app sends you to Twiggy to log in and allow it.</p>
+            <ol className="mt-3 flex list-decimal flex-col gap-1.5 pl-5">
+              <li>
+                <strong>Claude:</strong> Settings, Connectors, Add custom connector. <strong>ChatGPT:</strong> turn on developer mode and
+                create a connector.
+              </li>
+              <li>Paste the server URL above and connect.</li>
+              <li>Log in to Twiggy if asked, check the app&rsquo;s name and return address, and choose Allow.</li>
+            </ol>
+            <p className="mt-2 text-sm text-muted">
+              Bills and orders show up as Twiggy tickets in apps that support MCP Apps. Access lasts an hour and renews itself; disconnect
+              below to end it.
+            </p>
+            <Suspense fallback={null}>
+              <Apps />
+            </Suspense>
+          </section>
+
+          <p className="mt-12 max-w-2xl font-medium">Clients configured by file (Cursor, VS Code, scripts, the eval runner) use a personal token instead:</p>
+          <div className="mt-6">
             <Suspense fallback={<p className="text-muted">Loading your tokens…</p>}>
               <Tokens url={url} />
             </Suspense>
@@ -69,6 +98,17 @@ export default function ConnectPage() {
         </aside>
       </div>
     </main>
+  );
+}
+
+async function Apps() {
+  const user = await currentUser();
+  if (!user) return null;
+  return (
+    <div className="mt-5">
+      <h3 className="font-semibold">Connected apps</h3>
+      <ConnectedApps initialApps={await listConnectedApps(await getDb(), user.id)} />
+    </div>
   );
 }
 

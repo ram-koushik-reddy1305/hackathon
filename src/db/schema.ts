@@ -154,6 +154,54 @@ export const profiles = pgTable("profiles", {
 });
 
 /** Personal access tokens for MCP clients. Only a SHA-256 hash is stored. */
+/* ---------------------------------------------- OAuth for connectors */
+
+/** Apps that registered themselves to connect (RFC 7591 dynamic client registration), e.g. Claude or ChatGPT. */
+export const oauthClients = pgTable("oauth_clients", {
+  id: text("id").primaryKey(),
+  /** Chosen by the client: untrusted text, shown to users as-is. */
+  name: text("name").notNull(),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  /** Only for clients that asked for a secret (client_secret_post or _basic); public clients use PKCE alone. */
+  secretHash: text("secret_hash"),
+  createdAt: createdAt(),
+});
+
+/** One-time authorization codes, bound to the client, redirect URI and PKCE challenge. Only a hash is stored. */
+export const oauthCodes = pgTable("oauth_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  clientId: text("client_id")
+    .notNull()
+    .references(() => oauthClients.id, { onDelete: "cascade" }),
+  userId: userRef(),
+  redirectUri: text("redirect_uri").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  scope: text("scope").notNull(),
+  resource: text("resource"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/** A user's permission for one connected app: holds the (rotating) refresh token. Revoking it disconnects the app. */
+export const oauthGrants = pgTable(
+  "oauth_grants",
+  {
+    id: text("id").primaryKey(),
+    userId: userRef(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.id, { onDelete: "cascade" }),
+    scope: text("scope").notNull(),
+    refreshHash: text("refresh_hash").notNull().unique(),
+    refreshExpiresAt: timestamp("refresh_expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [index("oauth_grants_user_idx").on(t.userId)],
+);
+
 export const apiTokens = pgTable(
   "api_tokens",
   {
@@ -166,6 +214,10 @@ export const apiTokens = pgTable(
     createdAt: createdAt(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** Set for access tokens issued over OAuth to a connected app; null for personal tokens. */
+    grantId: text("grant_id").references(() => oauthGrants.id, { onDelete: "cascade" }),
+    /** OAuth access tokens expire; personal tokens don't. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
   },
   (t) => [index("api_tokens_user_idx").on(t.userId)],
 );

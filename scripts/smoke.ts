@@ -164,10 +164,17 @@ async function main() {
     const raw = await res.text();
     const dataLine = raw.split("\n").filter((l) => l.startsWith("data:")).at(-1);
     const json = (dataLine ? JSON.parse(dataLine.slice(5)) : raw ? JSON.parse(raw) : {}) as Json;
-    return { status: res.status, json };
+    return { status: res.status, json, headers: res.headers };
   };
   const mcpNoAuth = await rpc("tools/list", {}, false);
   check("MCP rejects requests without a token", mcpNoAuth.status === 401, `${mcpNoAuth.status}`);
+  // Connector login: the 401 points at OAuth metadata, which points at the authorization server.
+  const challenge = mcpNoAuth.headers.get("www-authenticate") ?? "";
+  const metaUrl = /resource_metadata="([^"]+)"/.exec(challenge)?.[1];
+  const prm = metaUrl ? await fetch(metaUrl).then((r) => r.json()).catch(() => null) : null;
+  const asm = prm?.authorization_servers?.[0] ? await fetch(`${prm.authorization_servers[0]}/.well-known/oauth-authorization-server`).then((r) => r.json()).catch(() => null) : null;
+  check("OAuth: the 401 leads to the login metadata (connectors)", !!asm?.registration_endpoint && asm?.code_challenge_methods_supported?.includes("S256") && prm?.resource === `${BASE}/mcp`,
+    `${metaUrl ?? "no resource_metadata"} -> ${asm?.authorization_endpoint ?? "no AS metadata"}`);
   const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } });
   check("MCP initialize (2025 protocol)", init.json.result?.serverInfo?.name === "twiggy" && /explicitly says yes/.test(init.json.result?.instructions ?? ""),
     `server ${init.json.result?.serverInfo?.name}, protocol ${init.json.result?.protocolVersion}`);
