@@ -22,6 +22,13 @@
       "when": 1798082504104,
       "tag": "0002_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798083112372,
+      "tag": "0003_group_orders",
+      "breakpoints": true
     }
   ]
 }

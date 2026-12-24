@@ -3,9 +3,11 @@ import { normalizeAllergies } from "@/domain/allergens";
 import { TwiggyError } from "@/domain/errors";
 import { menuFor, searchRestaurants } from "@/domain/search";
 import { suggestDishes } from "@/domain/suggest";
-import { addToCart, clearCart, updateCartItem, viewCart } from "./cart";
+import { addToCart, clearCart, loadCart, updateCartItem, viewCart } from "./cart";
 import { placeOrder, previewOrder } from "./checkout";
 import type { Ctx } from "./context";
+import { siteUrl } from "./auth";
+import { startGroup } from "./group";
 import { forgetPreference, getUsual, rememberPreference } from "./memory";
 import { cancelOrder, listOrders, trackOrder } from "./orders";
 import { profileView } from "./profiles";
@@ -137,6 +139,14 @@ export const ops = {
   get_profile: {
     input: z.object({}),
     run: async (ctx: Ctx) => profileView(ctx.profile),
+  },
+  start_group_order: {
+    input: z.object({}),
+    run: async (ctx: Ctx) => {
+      const { restaurant } = await loadCart(ctx);
+      const g = await startGroup(ctx, restaurant?.id ?? null);
+      return { ...g, link: `${siteUrl()}${g.link}` };
+    },
   },
   get_usual: {
     input: z.object({}),

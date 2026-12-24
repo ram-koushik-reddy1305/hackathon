@@ -51,11 +51,14 @@ export function CartTicket({ cart }: { cart: CartView | null }) {
           <TicketRule />
           <ul className="flex flex-col gap-1.5">
             {cart.lines.map((l) => (
-              <li key={l.dish_id} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-2">
+              <li key={`${l.dish_id}-${l.for ?? ""}`} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-2">
                 <span className="tabular-nums">{l.quantity}×</span>
                 <span className="flex min-w-0 items-baseline gap-1.5">
                   <FoodMark type={l.veg_type} className="translate-y-[1px]" />
-                  <span>{l.name}</span>
+                  <span>
+                    {l.name}
+                    {l.for && <span className="block text-[0.8rem] opacity-70">for {l.for}</span>}
+                  </span>
                 </span>
                 <span className="tabular-nums">{rupees(l.line_total)}</span>
               </li>

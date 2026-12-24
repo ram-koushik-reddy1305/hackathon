@@ -11,6 +11,7 @@ import { conversationFor, isRestored, restoreOnce, settledMessages } from "./con
 import { useLiveOrder } from "../use-live-order";
 import { useCanListen, useCanSpeak, useSpokenReplies, useVoiceInput } from "./use-voice";
 import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, OrderProgress, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
+import { GroupShare } from "./group-share";
 import { CartTicket, OrderTicket, ProfileStrip } from "./side-panel";
 import { FINAL_STATUSES, type CartView, type OrderView, type PreviewView, type ProfileView } from "./types";
 
@@ -235,6 +236,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
       <ProfileStrip profile={profile} />
       {order && <OrderTicket order={order} onChange={setOrder} />}
       {(!order || FINAL_STATUSES.has(order.status) || cart.lines.length > 0) && <CartTicket cart={cart} />}
+      {cart.lines.length > 0 && <GroupShare cart={cart} onCart={setCart} />}
     </div>
   );
 

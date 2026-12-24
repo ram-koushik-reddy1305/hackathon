@@ -156,7 +156,7 @@ export const ORDER_CARD_HTML = /* html */ `<!doctype html>
     RECONFIRM_REQUIRED: "One more yes needed",
     ACKNOWLEDGEMENT_REQUIRED: "Needs your OK first",
     ALLERGEN_CONFLICT: "Not safe for you",
-    DIET_CONFLICT: "Not in your diet",
+    DIET_VIOLATION: "Not in your diet",
     CART_CHANGED_SINCE_PREVIEW: "The cart changed",
     CONFIRMATION_EXPIRED: "That bill expired",
     CONFIRMATION_NOT_FOUND: "No such bill",

@@ -5,7 +5,7 @@ import { recordCall } from "@/server/audit";
 import { createContext, type Ctx } from "@/server/context";
 import { ops } from "@/server/operations";
 import { MCP_APP_MIME, ORDER_CARD_HTML, ORDER_CARD_URI } from "./order-card";
-import { CartOut, ForgetOut, MenuOut, OrderOut, OrdersOut, PreviewOut, ProfileOut, RememberOut, SearchOut, SuggestOut, UsualOut } from "./schemas";
+import { CartOut, ForgetOut, GroupOut, MenuOut, OrderOut, OrdersOut, PreviewOut, ProfileOut, RememberOut, SearchOut, SuggestOut, UsualOut } from "./schemas";
 
 export const SERVER_INFO = { name: "twiggy", version: "1.0.0" };
 
@@ -225,6 +225,16 @@ export function registerTwiggyTools(server: McpServer) {
     output: UsualOut,
     annotations: { ...readOnly, title: "Get usual" },
     run: (ctx) => ops.get_usual.run(ctx),
+  });
+
+  register(server, "start_group_order", {
+    title: "Order with friends",
+    description:
+      "Share the cart as a group order: returns a link friends open on Twiggy to add their own dishes from the same restaurant, each checked against their own diet and allergies. Their picks show up in view_cart with who they're for. The user still previews and confirms the whole order.",
+    input: ops.start_group_order.input,
+    output: GroupOut,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: "Order with friends" },
+    run: (ctx) => ops.start_group_order.run(ctx),
   });
 
   register(server, "suggest_dishes", {

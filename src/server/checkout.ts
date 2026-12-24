@@ -17,18 +17,23 @@ import type { Ctx } from "./context";
 import { orderView } from "./orders";
 import { reconfirmCode } from "./tokens";
 
+/** Everyone's lines count: a friend changing their pick after the preview invalidates it. */
 function fingerprintOf(restaurantId: string, lines: CartLine[]) {
   return cartFingerprint(
     restaurantId,
-    lines.map((l) => ({ dishId: l.dish.id, quantity: l.quantity, price: l.dish.price })),
+    lines.map((l) => ({ dishId: l.owner ? `${l.dish.id}@${l.owner.userId}` : l.dish.id, quantity: l.quantity, price: l.dish.price })),
   );
 }
 
-/** Re-check every line at checkout: the profile may have changed since the dish was added. */
+/**
+ * Re-check every line at checkout: a profile may have changed since the dish
+ * was added. A friend's dish in a group order is checked against their profile.
+ */
 function assertLinesSafe(ctx: Ctx, lines: CartLine[]) {
   for (const l of lines) {
-    const v = checkDishForUser(l.dish, ctx.profile);
-    if (!v.safe) throw new TwiggyError(v.code, `${l.dish.name} in the cart ${v.reasons.join("; and it ")}.`, { dish_id: l.dish.id });
+    const v = checkDishForUser(l.dish, l.owner?.profile ?? ctx.profile);
+    const what = l.owner ? `${l.dish.name} (${l.owner.name}'s pick)` : `${l.dish.name} in the cart`;
+    if (!v.safe) throw new TwiggyError(v.code, `${what} ${v.reasons.join("; and it ")}.`, { dish_id: l.dish.id });
   }
 }
 
@@ -54,7 +59,7 @@ export async function previewOrder(ctx: Ctx) {
     restaurant: { id: restaurant.id, name: restaurant.name, city: restaurant.city },
     lines: lines.map((l) => ({
       dishId: l.dish.id,
-      name: l.dish.name,
+      name: l.owner ? `${l.dish.name}, for ${l.owner.name}` : l.dish.name,
       price: l.dish.price,
       quantity: l.quantity,
       lineTotal: l.dish.price * l.quantity,

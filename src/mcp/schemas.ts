@@ -77,6 +77,7 @@ export const CartOut = z.object({
       veg_type: z.string(),
       spice_level: z.number(),
       allergens: z.array(z.string()),
+      for: z.string().optional().describe("In a group order: the friend who added this dish (checked against their own profile)."),
     }),
   ),
   item_count: z.number(),
@@ -86,6 +87,15 @@ export const CartOut = z.object({
   eta_minutes: z.number().nullable(),
   budget: z.object({ per_order: z.number(), remaining: z.number() }),
   warnings: z.array(Warning),
+  group: z.object({ code: z.string(), link: z.string() }).nullable().describe("The open group order, if the cart is shared with friends."),
+});
+
+export const GroupOut = z.object({
+  code: z.string(),
+  link: z.string().describe("Path on the Twiggy site to share with friends, e.g. /g/abc123."),
+  restaurant: z.object({ id: z.string(), name: z.string() }),
+  expires_at: z.string(),
+  next_step: z.string(),
 });
 
 const OrderLine = z.object({ dish_id: z.string(), name: z.string(), price: z.number(), quantity: z.number(), line_total: z.number() });

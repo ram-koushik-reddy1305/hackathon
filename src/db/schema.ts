@@ -256,6 +256,42 @@ export const cartItems = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.dishId] })],
 );
 
+/** "Order with friends": the host shares a link; friends add their own dishes from the same restaurant. */
+export const groupOrders = pgTable(
+  "group_orders",
+  {
+    code: text("code").primaryKey(),
+    hostUserId: text("host_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Set when the host orders, stops sharing or switches restaurant. */
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [index("group_orders_host_idx").on(t.hostUserId)],
+);
+
+/** A friend's dishes in a group order, checked against the friend's own diet and allergies. */
+export const groupItems = pgTable(
+  "group_items",
+  {
+    code: text("code")
+      .notNull()
+      .references(() => groupOrders.code, { onDelete: "cascade" }),
+    userId: userRef(),
+    dishId: text("dish_id")
+      .notNull()
+      .references(() => dishes.id),
+    quantity: integer("quantity").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.code, t.userId, t.dishId] })],
+);
+
 export interface OrderLine {
   dishId: string;
   name: string;

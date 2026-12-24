@@ -7,29 +7,43 @@ import { availability } from "@/domain/hours";
 import { cartTotals, describeWarning, MAX_QTY_PER_ITEM, orderWarnings } from "@/domain/pricing";
 import { checkDishForUser } from "@/domain/safety";
 import { describeAvailability } from "@/domain/search";
-import type { Dish, Restaurant } from "@/domain/types";
+import type { DinerProfile, Dish, Restaurant } from "@/domain/types";
 import type { Ctx } from "./context";
+import { closeGroup, groupLink, guestLines, openGroupOf } from "./group";
 
 export interface CartLine {
   dish: Dish;
   quantity: number;
+  /** A friend's dish in a group order: checked against their profile, not the host's. */
+  owner?: { userId: string; name: string; profile: DinerProfile };
 }
 
-/** The raw cart: restaurant plus lines, resolved against the catalog. */
-export async function loadCart(ctx: Ctx): Promise<{ restaurant: Restaurant | null; lines: CartLine[] }> {
+/**
+ * The raw cart: restaurant plus lines, resolved against the catalog. With a
+ * group order open, friends' lines come after the user's own.
+ */
+export async function loadCart(ctx: Ctx): Promise<{ restaurant: Restaurant | null; lines: CartLine[]; group: { code: string; link: string } | null }> {
   const [cart] = await ctx.db.select().from(carts).where(eq(carts.userId, ctx.userId)).limit(1);
   const rows = await ctx.db.select().from(cartItems).where(eq(cartItems.userId, ctx.userId));
-  const lines = rows
+  const lines: CartLine[] = rows
     .map((r) => ({ dish: ctx.catalog.dishById.get(r.dishId), quantity: r.quantity }))
     .filter((l): l is CartLine => Boolean(l.dish))
     .sort((a, b) => a.dish.id.localeCompare(b.dish.id));
-  const restaurant = cart?.restaurantId && lines.length ? (ctx.catalog.restaurantById.get(cart.restaurantId) ?? null) : null;
-  return { restaurant, lines };
+  let restaurant = cart?.restaurantId && lines.length ? (ctx.catalog.restaurantById.get(cart.restaurantId) ?? null) : null;
+  const open = await openGroupOf(ctx.db, ctx.userId, ctx.now);
+  if (open && (!restaurant || restaurant.id === open.restaurantId)) {
+    const guests = await guestLines(ctx.db, ctx.catalog, open);
+    if (guests.length) {
+      lines.push(...guests);
+      restaurant ??= ctx.catalog.restaurantById.get(open.restaurantId) ?? null;
+    }
+  }
+  return { restaurant, lines, group: open ? { code: open.code, link: groupLink(open.code) } : null };
 }
 
 /** The cart as users and agents see it, including what ordering it now would mean. */
 export async function viewCart(ctx: Ctx) {
-  const { restaurant, lines } = await loadCart(ctx);
+  const { restaurant, lines, group } = await loadCart(ctx);
   const totals = cartTotals(lines.map((l) => ({ price: l.dish.price, quantity: l.quantity })));
   const warnings = orderWarnings(totals.total, ctx.profile.budget);
   let eta: number | null = null;
@@ -51,6 +65,7 @@ export async function viewCart(ctx: Ctx) {
       veg_type: l.dish.vegType,
       spice_level: l.dish.spiceLevel,
       allergens: effectiveAllergens(l.dish),
+      ...(l.owner ? { for: l.owner.name } : {}),
     })),
     item_count: lines.reduce((s, l) => s + l.quantity, 0),
     subtotal: totals.subtotal,
@@ -59,6 +74,7 @@ export async function viewCart(ctx: Ctx) {
     eta_minutes: eta,
     budget: { per_order: ctx.profile.budget, remaining: ctx.profile.budget - totals.total },
     warnings: warnings.map((w) => ({ code: w, message: describeWarning(w, totals.total, ctx.profile.budget) })),
+    group,
   };
 }
 
@@ -98,7 +114,7 @@ export async function addToCart(ctx: Ctx, input: { dishId: string; quantity?: nu
     }
     await clearCart(ctx);
   }
-  const existing = current.restaurant?.id === restaurant.id ? current.lines.find((l) => l.dish.id === dish.id) : undefined;
+  const existing = current.restaurant?.id === restaurant.id ? current.lines.find((l) => !l.owner && l.dish.id === dish.id) : undefined;
   assertQuantity((existing?.quantity ?? 0) + quantity, false);
 
   await ctx.db
@@ -116,7 +132,9 @@ export async function addToCart(ctx: Ctx, input: { dishId: string; quantity?: nu
 export async function updateCartItem(ctx: Ctx, input: { dishId: string; quantity: number }) {
   assertQuantity(input.quantity, true);
   const { lines } = await loadCart(ctx);
-  if (!lines.some((l) => l.dish.id === input.dishId)) {
+  if (!lines.some((l) => !l.owner && l.dish.id === input.dishId)) {
+    const friend = lines.find((l) => l.owner && l.dish.id === input.dishId)?.owner;
+    if (friend) throw new TwiggyError("VALIDATION_ERROR", `That's ${friend.name}'s pick in the group order; only they can change it.`);
     throw new TwiggyError("NOT_FOUND", `Dish ${input.dishId} is not in the cart.`);
   }
   const where = and(eq(cartItems.userId, ctx.userId), eq(cartItems.dishId, input.dishId));
@@ -126,7 +144,9 @@ export async function updateCartItem(ctx: Ctx, input: { dishId: string; quantity
   return viewCart(ctx);
 }
 
+/** Empty the cart. A group order ends with it: friends' picks go too. */
 export async function clearCart(ctx: Ctx) {
   await ctx.db.delete(cartItems).where(eq(cartItems.userId, ctx.userId));
   await ctx.db.update(carts).set({ restaurantId: null, updatedAt: ctx.now }).where(eq(carts.userId, ctx.userId));
+  await closeGroup(ctx.db, ctx.userId, ctx.now);
 }
