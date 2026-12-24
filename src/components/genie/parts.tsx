@@ -74,6 +74,10 @@ const TOOL_TITLES: Record<string, string> = {
   cancel_order: "Cancelled the order",
   list_orders: "Looked up your orders",
   get_profile: "Read your profile",
+  get_usual: "Looked up your usual",
+  remember_preference: "Remembered that",
+  forget_preference: "Forgot that",
+  suggest_dishes: "Checked the time and weather",
 };
 
 function str(v: unknown): string | undefined {
@@ -108,6 +112,15 @@ function describe(name: string, input: Record<string, unknown>, out: McpOutcome 
     case "view_cart": {
       const cart = data as Partial<CartView>;
       return { title: TOOL_TITLES[name], result: cart.item_count ? `${cart.item_count} items, ${rupees(cart.total ?? 0)}` : cart.lines ? "empty" : undefined };
+    }
+    case "suggest_dishes": {
+      const w = data.weather as { summary?: string } | null | undefined;
+      const n = Array.isArray(data.suggestions) ? data.suggestions.length : undefined;
+      return {
+        title: TOOL_TITLES[name],
+        detail: [str(data.meal), w?.summary].filter(Boolean).join(", ") || undefined,
+        result: n === undefined ? undefined : n === 0 ? "nothing open" : `${n} ideas`,
+      };
     }
     case "track_order": {
       const o = data as Partial<OrderView>;

@@ -181,6 +181,10 @@ async function main() {
   const unsafe = await rpc("tools/call", { name: "add_to_cart", arguments: { dish_id: peanutDish?.id } }, true, 4);
   check("MCP add_to_cart refuses an allergen dish", unsafe.json.result?.isError === true && /ALLERGEN_CONFLICT/.test(unsafe.json.result?.content?.[0]?.text ?? ""),
     `${(unsafe.json.result?.content?.[0]?.text ?? "").split("\n")[0]}`);
+  const ideas = await rpc("tools/call", { name: "suggest_dishes", arguments: {} }, true, 5);
+  const idea = ideas.json.result?.structuredContent as Json | undefined;
+  check("MCP suggest_dishes suggests for the time and weather", !ideas.json.result?.isError && Array.isArray(idea?.suggestions),
+    `${idea?.meal}, weather: ${idea?.weather?.summary ?? "none"}, ${idea?.suggestions?.length ?? 0} ideas${idea?.suggestions?.[0] ? ` (${idea.suggestions[0].dish.name}: ${idea.suggestions[0].why})` : ""}`);
 
   // Genie end to end: the live model, our agent, and our own MCP server.
   const genie = await chat(token, "Show me veg dosa options under 300 rupees.");

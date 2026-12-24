@@ -2,12 +2,14 @@ import { z } from "zod";
 import { normalizeAllergies } from "@/domain/allergens";
 import { TwiggyError } from "@/domain/errors";
 import { menuFor, searchRestaurants } from "@/domain/search";
+import { suggestDishes } from "@/domain/suggest";
 import { addToCart, clearCart, updateCartItem, viewCart } from "./cart";
 import { placeOrder, previewOrder } from "./checkout";
 import type { Ctx } from "./context";
 import { forgetPreference, getUsual, rememberPreference } from "./memory";
 import { cancelOrder, listOrders, trackOrder } from "./orders";
 import { profileView } from "./profiles";
+import { currentWeather } from "./weather";
 
 /**
  * Every commerce operation, defined once: an input schema plus a function.
@@ -139,6 +141,25 @@ export const ops = {
   get_usual: {
     input: z.object({}),
     run: (ctx: Ctx) => getUsual(ctx),
+  },
+  suggest_dishes: {
+    input: z.object({
+      limit: z.number().int().min(1).max(6).default(4).describe("How many suggestions, 1-6."),
+    }),
+    run: async (ctx: Ctx, i: { limit: number }) => {
+      const weather = await currentWeather(ctx.profile.address);
+      const { meal, suggestions } = suggestDishes(ctx.catalog, ctx.profile, ctx.now, weather, i.limit);
+      return {
+        city: ctx.profile.city,
+        local_time: new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(ctx.now),
+        meal: meal.replace("_", " "),
+        weather: weather ? { summary: weather.summary, kind: weather.kind } : null,
+        suggestions,
+        next_step: suggestions.length
+          ? "Offer two or three of these with their reason, as one question with the dishes as options. Add nothing to the cart until the user picks."
+          : "Nothing suitable is open now or within two hours. Say so, and offer to search for something specific.",
+      };
+    },
   },
   remember_preference: {
     input: z.object({

@@ -164,5 +164,20 @@ export const UsualOut = z.object({
   next_step: z.string(),
 });
 
+export const SuggestOut = z.object({
+  city: z.string(),
+  local_time: z.string().describe("Time in India, 24-hour."),
+  meal: z.string().describe("breakfast, lunch, snacks, dinner or late night"),
+  weather: z.object({ summary: z.string(), kind: z.enum(["rainy", "hot", "cold", "pleasant"]) }).nullable().describe("Null when the weather service didn't answer."),
+  suggestions: z.array(
+    z.object({
+      dish: DishOut,
+      restaurant: z.object({ id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(), availability: z.string() }),
+      why: z.string().describe("A short reason to show the user, e.g. 'Hot and comforting for a rainy evening'."),
+    }),
+  ),
+  next_step: z.string(),
+});
+
 export const RememberOut = PreferenceOut;
 export const ForgetOut = z.object({ forgotten: z.string() });

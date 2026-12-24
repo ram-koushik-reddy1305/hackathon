@@ -46,9 +46,10 @@ async function GenieLoader() {
 function suggestionsFor(now: Date, diet: Diet): string[] {
   const hour = Number(new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", hour12: false }).format(now));
   const biryani = diet === "nonveg" ? "Chicken biryani for two" : "Paneer biryani for two";
-  if (hour >= 5 && hour < 11) return ["Idli or dosa for breakfast", "Something quick under ₹250", "Kuch halka sa nashta chahiye", "What arrives fastest?"];
-  if (hour >= 11 && hour < 16) return ["A light lunch under ₹300", biryani, "Kuch spicy chahiye", "Something in 30 minutes"];
-  if (hour >= 16 && hour < 19) return ["Something crispy for chai time", "Dessert under ₹250", "Chaat, not too spicy", "What arrives fastest?"];
-  if (hour >= 19 && hour < 23) return ["Something light for dinner under ₹300", biryani, "Spicy North Indian in 40 minutes", "Kuch acha sa dinner chahiye"];
-  return ["What's still open?", "Late-night biryani", "Dessert under ₹250", "Kuch bhi jo jaldi aaye"];
+  const now_ = "What should I eat right now?";
+  if (hour >= 5 && hour < 11) return [now_, "Idli or dosa for breakfast", "Kuch halka sa nashta chahiye", "Something quick under ₹250"];
+  if (hour >= 11 && hour < 16) return [now_, "A light lunch under ₹300", biryani, "Kuch teekha chahiye, 300 ke andar"];
+  if (hour >= 16 && hour < 19) return [now_, "Something crispy for chai time", "Chaat, not too spicy", "Dessert under ₹250"];
+  if (hour >= 19 && hour < 23) return [now_, "Something light for dinner under ₹300", biryani, "Kuch acha sa dinner chahiye"];
+  return [now_, "Late-night biryani", "Dessert under ₹250", "Kuch bhi jo jaldi aaye"];
 }
