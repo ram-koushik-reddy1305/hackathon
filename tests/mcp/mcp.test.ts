@@ -57,6 +57,25 @@ describe("MCP over the 2026-07-28 protocol", () => {
     expect(tools.find((t) => t.name === "search_restaurants")?.annotations?.readOnlyHint).toBe(true);
   });
 
+  it("offers the order card to MCP Apps hosts: tool metadata, the ui:// resource, the extension", async () => {
+    const client = await connect(await tokenFor({ diet: "veg", city: "Bengaluru" }));
+    const { tools } = await client.listTools();
+    for (const name of ["view_cart", "preview_order", "place_order", "track_order"]) {
+      expect(tools.find((t) => t.name === name)?._meta?.ui).toEqual({ resourceUri: "ui://twiggy/order-card.html" });
+    }
+    expect(tools.find((t) => t.name === "search_restaurants")?._meta?.ui).toBeUndefined();
+    const { contents } = await client.readResource({ uri: "ui://twiggy/order-card.html" });
+    expect(contents[0].mimeType).toBe("text/html;profile=mcp-app");
+    const html = (contents[0] as { text: string }).text;
+    expect(html).toMatch(/ui\/initialize/);
+    expect(html).toMatch(/ui\/notifications\/tool-result/);
+    expect(html).not.toMatch(/innerHTML/); // tool data is written as text, never as HTML
+    expect(html).not.toMatch(/<script[^>]+src=|<link[^>]+href=/); // self-contained: nothing loaded from elsewhere
+    expect((client.getServerCapabilities() as { extensions?: Record<string, unknown> })?.extensions?.["io.modelcontextprotocol/ui"]).toEqual({
+      mimeTypes: ["text/html;profile=mcp-app"],
+    });
+  });
+
   it("runs search -> add -> preview -> confirm -> place -> track, with guardrails on the way", async () => {
     const client = await connect(await tokenFor({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 1000 }));
 
