@@ -1,6 +1,7 @@
 # Architecture
 
-> Status: Day 3. Commerce, MCP, Genie, the pages, live tracking, memory and evals are live.
+> Status: Day 4. Everything in the brief is live, plus the bonus items (Hinglish, time and weather
+> suggestions, voice, group orders), the MCP Apps order card and OAuth connector login.
 
 ## The one-paragraph version
 
@@ -16,23 +17,28 @@ MCP server.
 ```mermaid
 flowchart LR
   subgraph Clients
-    G[Genie web chat]
-    C[Claude / Cursor / VS Code / MCP Inspector]
+    G["Genie web chat\n(voice in and out)"]
+    C["Claude / ChatGPT / Cursor / VS Code\n(order card via MCP Apps)"]
     J[Judges' test agent]
+    F["Friends in a group order"]
   end
   subgraph "Next.js app on Vercel"
-    UI[Pages: Genie, orders, connect]
+    UI["Pages: Genie, orders, connect,\nconsent, group page"]
     AG["Genie agent route\n(AI SDK + MCP client)"]
     MCP["/mcp\nmcp-handler, bearer auth"]
+    OA["OAuth server\n(discovery, registration,\nPKCE, tokens)"]
     API[REST API /api/*]
-    SV[Services: search, cart, checkout, orders]
-    DOM["Domain core\n(diet, allergens, ETA, hours,\nbudget, confirmation, injection,\nlifecycle)"]
+    SV["Services: search, cart, checkout,\norders, memory, groups, suggestions"]
+    DOM["Domain core\n(diet, allergens, ETA, hours,\nbudget, confirmation, injection,\nlifecycle, Hinglish, meals)"]
   end
   DB[(Neon Postgres)]
   LLM[Gemini free tier]
+  WX[Open-Meteo weather]
 
   G --> UI --> AG
+  F --> UI
   AG -- "MCP over HTTP, user's token" --> MCP
+  C -- "OAuth, then MCP" --> OA
   C -- MCP --> MCP
   J -- MCP --> MCP
   AG --> LLM
@@ -40,6 +46,8 @@ flowchart LR
   API --> SV
   SV --> DOM
   SV --> DB
+  OA --> DB
+  SV -. "suggestions, 1.5 s timeout" .-> WX
 ```
 
 ## Data model
@@ -56,6 +64,12 @@ erDiagram
   profiles ||--o{ api_tokens : owns
   profiles ||--o{ tool_calls : makes
   profiles ||--o{ preferences : "asked to remember"
+  oauth_clients ||--o{ oauth_grants : "connected by"
+  profiles ||--o{ oauth_grants : allows
+  oauth_grants ||--o{ api_tokens : "issues access tokens"
+  oauth_clients ||--o{ oauth_codes : "one-time codes"
+  profiles ||--o{ group_orders : hosts
+  group_orders ||--o{ group_items : "friends' picks"
 
   restaurants { text id PK "R001" text description "sanitized" text description_raw "never served" bool is_open text open_hours }
   dishes { text id PK "D0001" text veg_type bool jain_friendly int spice_level text_array allergens int price int prep_minutes }
@@ -224,3 +238,47 @@ which a well-behaved agent asks, not that a human answered; Genie's card closes 
 elicitation (the server asking the user directly through the client) would close it for every client,
 but it needs a stateful session that a serverless deployment doesn't keep, and not every client
 supports it.
+
+### 23. Hinglish is understood by the server, not just by the model
+Genie's model reads Hinglish fine, but the judges' agent may pass the user's words straight into
+`search_restaurants`. So the search translates the words people type when ordering in Hindi with Latin
+letters (`src/domain/hinglish.ts`): amounts and times ("300 ke andar", "30 minute mein"), spice ("kam
+teekha"), foods (murgh, chawal), allergens ("mungfali nahi", "bina doodh") and Jain ("bina pyaaz lehsun").
+*Trade-off:* a word list, not a language model: small, testable and predictable, but it only knows the words
+we listed. "X nahi" only becomes an exclusion for ingredients, so "kuch nahi pata" excludes nothing.
+
+### 24. Suggestions are computed by the server; the weather is optional
+"What should I eat?" goes to `suggest_dishes`, which tags each of the 46 dishes by meal and by the weather
+it suits, then picks safe, affordable dishes from restaurants open now (or within two hours). The weather
+comes from Open-Meteo (free, no key) with a 1.5 s timeout and a 15-minute cache per area; if it fails,
+suggestions go by the time of day alone. *Trade-off:* hand tags are fine for 46 dishes and wouldn't scale
+to a real menu, where they'd come from the catalog.
+
+### 25. Voice uses the browser, not a speech API
+The mic uses the Web Speech API's recognition (Indian English, which copes with Hinglish and writes Latin
+letters, what the search reads) and replies are read with speech synthesis. No key, no cost, no audio
+through our servers. *Trade-off:* it depends on the browser (no recognition in Firefox, so the mic is
+hidden there), and the recognition itself may run on the browser vendor's servers.
+
+### 26. The order card is hand-written MCP Apps, with no dependencies
+`ui://twiggy/order-card.html` is one self-contained HTML document that speaks the MCP Apps postMessage
+protocol directly (initialize, initialized, tool-result, size-changed): nothing loaded from elsewhere, so
+no CSP exceptions, and every value from a tool result written as text, never HTML, because restaurant
+names come from restaurants. Hosts without MCP Apps see the same text results as before.
+
+### 27. Our own small OAuth server instead of a library plugin
+Connectors need the MCP authorization flow: protected-resource metadata, authorization-server metadata,
+dynamic registration, PKCE, tokens. It's about 300 lines (`src/server/oauth.ts`) on the existing tables'
+patterns: random 256-bit codes and tokens stored as SHA-256 hashes, codes single-use in the same SQL
+statement that reads them, refresh tokens rotated on use, access tokens in `api_tokens` so `/mcp` checks
+them like personal tokens. Problems with the client or return address are shown, never redirected (no
+open redirector), and the consent form only accepts same-origin posts. *Trade-off:* more code to own than
+a plugin, but every line is explainable, and personal tokens and the eval endpoint didn't change.
+
+### 28. Group orders check each dish against the person who'll eat it
+A friend's dish is checked against the friend's profile when added and again at the host's checkout; the
+host's own cart still follows the host's rules. The cart fingerprint includes everyone's lines, so a friend
+changing their pick after the preview invalidates the confirmation id: a new bill and a new yes. Friends'
+picks live in their own table and join the host's cart only when it's read, so single-person carts work
+exactly as before. *Trade-off:* the host pays and confirms for everyone; friends can't confirm their own
+part, and the ₹2,000 second confirmation applies to the group total.

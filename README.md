@@ -8,10 +8,11 @@ Built for India AI Open, Round 2 (AI Engineer, Build).
 
 **Live:** https://hackathon-phi-teal.vercel.app
 
-> Status: **Day 2 of 6.** The ordering API, `/api/eval/token`, the **MCP server at `/mcp`**, **Genie**
-> (streaming chat with a visible tool-call trace, a live cart and order tracking) and the account pages
-> are live. After every deploy a smoke test runs the real ordering flow against the live site, including
-> one full Genie turn, and MCP Inspector checks the MCP server in both protocol eras.
+> Status: **Day 4 of 6, feature-complete.** Every mandatory and good-to-have item is live, plus all four
+> bonus items (Hinglish, time and weather suggestions, voice, group orders), the MCP Apps order card and
+> OAuth connector login. After every deploy a smoke test runs the real ordering flow against the live
+> site, including one full Genie turn, the ₹2,000 rule, live tracking and OAuth discovery. Evals:
+> [EVALS.md](EVALS.md).
 
 ## Test logins
 
@@ -20,6 +21,9 @@ Built for India AI Open, Round 2 (AI Engineer, Build).
 | Demo | `demo@twiggy.app` / `twiggy-demo`, or **Use the demo account** on the login page | Asha, Indiranagar, Bengaluru. Vegetarian, allergic to peanuts, ₹600 per order. Reset on every deploy |
 | Guest | **Start as a guest** on the login page | A fresh account; you pick the diet, allergies and city |
 | MCP / API | `POST /api/eval/token` (below) | A fresh user with the profile you send |
+
+To try a group order, share the cart from Genie as the demo user, then open the link in a private window as a
+guest.
 
 ## Quick start (no accounts needed)
 
@@ -50,8 +54,8 @@ Delhi, Hyderabad, Chennai, Pune (common aliases like "bangalore" work). Diets: `
 ## MCP server
 
 **Endpoint:** `https://hackathon-phi-teal.vercel.app/mcp` (Streamable HTTP, stateless). Every request needs
-`Authorization: Bearer <token>` (see above). It serves the current spec (2026-07-28) and 2025-era clients
-from the same URL.
+`Authorization: Bearer <token>`: a personal token (see above), or an OAuth access token when you add Twiggy
+as a connector (below). It serves the current spec (2026-07-28) and 2025-era clients from the same URL.
 
 **Tools** (each with typed input and output schemas and annotations):
 
@@ -67,11 +71,23 @@ from the same URL.
 | `cancel_order` | Allowed until cooking starts |
 | `update_cart_item`, `clear_cart`, `list_orders`, `get_profile` | Helpers for multi-turn edits ("make it two") and order history |
 | `get_usual`, `remember_preference`, `forget_preference` | Memory: the order placed most often (re-checked against today's profile) and tastes the user asked to keep; diet and allergy notes are refused because the profile enforces those |
+| `suggest_dishes` | Ideas for right now: dishes for the meal of the day and the current weather at the user's address (rain, heat, cold), safe for them, within budget, each with a reason |
+| `start_group_order` | Shares the cart as a link; friends add their own dishes, each checked against the friend's own profile |
+
+`view_cart`, `preview_order`, `place_order` and `track_order` also render as a **Twiggy ticket** in hosts that
+support MCP Apps (`_meta.ui.resourceUri` → `ui://twiggy/order-card.html`, `text/html;profile=mcp-app`).
+`search_restaurants` understands Hinglish as typed ("kuch teekha veg, 300 ke andar, mungfali nahi").
 
 Errors come back as `isError` results whose text starts with a stable code (for example
 `ALLERGEN_CONFLICT: ...`) followed by what to do next.
 
-**Connect a client** (replace `twg_...` with your token):
+**Add Twiggy as a connector (OAuth, no token):** in Claude, Settings, Connectors, Add custom connector, and
+paste the endpoint; ChatGPT works the same way in developer mode. The app registers itself, sends you to
+Twiggy to log in and choose Allow, and gets an hour-long token that renews itself. Discovery starts at the
+`WWW-Authenticate` header of the 401 (RFC 9728 → RFC 8414); registration is RFC 7591; codes need PKCE S256.
+Disconnect any time on the Connect page.
+
+**Or connect a client with a personal token** (replace `twg_...` with your token):
 
 - **MCP Inspector (CLI):**
   ```bash
@@ -118,6 +134,12 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | GET | `/api/usual` | The usual order and remembered tastes |
 | GET / POST / DELETE | `/api/preferences`, `/api/preferences/{id}` | List / remember / forget a taste (`{"note"}`) |
 | GET / POST / DELETE | `/api/tokens` | Personal access tokens for MCP clients |
+| POST / DELETE | `/api/group` | Share the cart as a group order / stop sharing |
+| GET | `/api/group/{code}` | A friend's view: the host, the menu marked for them, everyone's picks |
+| POST | `/api/group/{code}/items` | A friend sets a dish's quantity (`{"dish_id","quantity"}`; 0 removes) |
+| GET | `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server` | OAuth discovery for connectors |
+| POST | `/api/oauth/register`, `/api/oauth/token` | Client registration (RFC 7591); codes and refresh tokens for tokens |
+| GET / DELETE | `/api/oauth/apps`, `/api/oauth/apps/{id}` | Connected apps / disconnect one (signed-in session only) |
 | GET | `/api/health` | Liveness and database row counts |
 
 ## Feature status
@@ -133,8 +155,12 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | G1 Streaming + tool trace | ✅ Streaming replies, every MCP call shown (refusals in red), server-side audit log |
 | G2 Preference memory | ✅ "Your usual" from order history and remembered tastes, as MCP tools, in Genie's context, and on the profile page |
 | G3 Live tracking | ✅ Server-sent events: the order's progress updates live in the chat, the side panel and the order page |
-| Bonus: Hinglish, suggestions, voice, group orders | Hinglish confirmations work today; the rest is planned for Day 4 (24 Dec) |
-| Extras: MCP Apps order card, OAuth connector login | Planned for Day 4 (24 Dec) |
+| Bonus: Hinglish | ✅ Genie answers in Hinglish; the search reads it as typed ("kuch teekha veg, 300 ke andar, mungfali nahi"); "haan, kar do" confirms; an eval scenario orders in Hinglish |
+| Bonus: time and weather suggestions | ✅ `suggest_dishes`: the meal of the day in India and live weather at the address (Open-Meteo, no key), safe and within budget, with a reason each; Genie uses it for "something nice" |
+| Bonus: voice | ✅ Talk to Genie (browser speech recognition, Indian English) and have replies read aloud; spoken yes/no answers the ₹2,000 confirmation |
+| Bonus: group orders | ✅ Share the cart; friends add their own dishes, each checked against their own profile; a friend's change after the preview needs a new bill and a new yes |
+| Extra: MCP Apps order card | ✅ The bill, cart and order as a Twiggy ticket in Claude, ChatGPT and other MCP Apps hosts |
+| Extra: OAuth connector login | ✅ Add Twiggy as a connector: discovery, registration, PKCE login with consent, rotating refresh tokens, disconnect |
 
 ## Documents
 
@@ -165,3 +191,9 @@ the work happens.
 | 3 | Claude | Built live tracking over server-sent events (G3) and preference memory (G2) | SSE and memory tests (server and MCP), a live smoke step for the event stream, screenshots of the tracker updating live |
 | 3 | Claude | Found in eval run 2 that one "yes" could place a ₹3,410 order through a generic MCP client; moved "ask again above ₹2,000" into the server (`RECONFIRM_REQUIRED`) | Tests at three levels (domain rule, ordering service, Genie end to end through the real `/mcp` route) and a live smoke step after every deploy |
 | 3 | Claude | Diagnosed the eval runs' quota failures: logs that name the limit, paced eval calls, a third model in Genie's chain, an honest "out of today's quota" message | A GitHub Actions probe of every model the key can call; the next smoke test, answered by the new model; unit tests for the quota logic |
+| 4 | Claude | Hinglish in the search and in Genie's replies | Unit tests on the word list and on search results; eval scenario 104 orders in Hinglish on the live site |
+| 4 | Claude | Time and weather suggestions (`suggest_dishes`, Open-Meteo) | Tests for meals, weather kinds, safety and opening hours; a live smoke check that reported the real weather |
+| 4 | Claude | Voice in and out with the browser's speech APIs | A Chromium run with a scripted recognizer and synthesizer: words in, sentence sent, reply read aloud, setting remembered |
+| 4 | Claude | The MCP Apps order card | An MCP test that reads the resource and the tool metadata; the card rendered in a fake host for a bill, an order and a refusal |
+| 4 | Claude | OAuth connector login (metadata, registration, PKCE, tokens, consent, disconnect) | 9 tests on the flows and their failure modes, the routes end to end, a browser run of the whole flow, a live smoke check of discovery |
+| 4 | Claude | Group orders with per-eater guardrails | 5 server tests (diet per eater, a friend's change invalidates the bill, closing), and a two-browser run |
