@@ -9,6 +9,7 @@ import { STATUS_LABEL, rupees } from "@/lib/format";
 import { forgetConversation, readSavedConversation, saveConversation } from "@/lib/genie-storage";
 import { conversationFor, isRestored, restoreOnce, settledMessages } from "./conversation";
 import { useLiveOrder } from "../use-live-order";
+import { useCanListen, useCanSpeak, useSpokenReplies, useVoiceInput } from "./use-voice";
 import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, OrderProgress, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
 import { CartTicket, OrderTicket, ProfileStrip } from "./side-panel";
 import { FINAL_STATUSES, type CartView, type OrderView, type PreviewView, type ProfileView } from "./types";
@@ -30,6 +31,20 @@ function textOf(m: UIMessage): string {
 
 function toolParts(m: UIMessage): ToolPartLike[] {
   return m.parts.filter(isToolUIPart) as unknown as ToolPartLike[];
+}
+
+/** What to read aloud from a reply: its words, a question card with its options, and an approval request. */
+function spokenReply(m: UIMessage): string {
+  const said = [textOf(m)];
+  for (const p of m.parts) {
+    if (!isToolUIPart(p)) continue;
+    const input = (p.input ?? {}) as { question?: string; options?: string[] };
+    if (getToolOrDynamicToolName(p) === "ask_user" && input.question) {
+      said.push(input.question, input.options?.length ? `You can say: ${input.options.join(", or ")}.` : "");
+    }
+    if (p.state === "approval-requested") said.push("This order is above 2,000 rupees, so it needs one more yes. Say yes to place it, or no.");
+  }
+  return said.filter(Boolean).join(" ");
 }
 
 function nameOf(p: ToolPartLike): string {
@@ -169,6 +184,26 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
     [busy, error, clearError, derived.pending, addToolApprovalResponse, sendMessage],
   );
 
+  /* ---- voice ---- */
+  const canListen = useCanListen();
+  const canSpeak = useCanSpeak();
+  const spoken = useSpokenReplies();
+  const { on: speakOn, say } = spoken;
+  const voice = useVoiceInput({
+    onWords: (words) => setText(words),
+    onDone: (words) => send(words),
+    onProblem: (message) => setNote(message),
+  });
+  // Read each finished reply aloud, when the user turned that on.
+  const lastStatus = useRef(status);
+  useEffect(() => {
+    const was = lastStatus.current;
+    lastStatus.current = status;
+    if (!speakOn || status !== "ready" || (was !== "streaming" && was !== "submitted")) return;
+    const last = messages.at(-1);
+    if (last?.role === "assistant") say(spokenReply(last));
+  }, [status, messages, speakOn, say]);
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     send(text);
@@ -211,11 +246,32 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
             <h1 className="text-xl font-bold">Genie</h1>
             <p className="text-sm text-muted">Orders through Twiggy&rsquo;s MCP server, with the same checks any assistant gets.</p>
           </div>
-          {messages.length > 0 && (
-            <button type="button" onClick={newChat} className="shrink-0 rounded-md px-3 py-1.5 text-sm font-medium text-muted hover:bg-paper hover:text-ink">
-              New chat
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-1">
+            {canSpeak && (
+              <button
+                type="button"
+                onClick={spoken.toggle}
+                aria-pressed={speakOn}
+                title={speakOn ? "Genie reads its replies aloud. Click to stop." : "Have Genie read its replies aloud"}
+                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium hover:bg-paper ${speakOn ? "text-leaf" : "text-muted hover:text-ink"}`}
+              >
+                <svg viewBox="0 0 16 16" className="size-4" aria-hidden>
+                  <path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z" fill="currentColor" />
+                  {speakOn ? (
+                    <path d="M10.4 5.6a3.4 3.4 0 0 1 0 4.8M12.3 3.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                  ) : (
+                    <path d="m10.5 6.2 3.6 3.6m0-3.6-3.6 3.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                  )}
+                </svg>
+                Read aloud
+              </button>
+            )}
+            {messages.length > 0 && (
+              <button type="button" onClick={newChat} className="rounded-md px-3 py-1.5 text-sm font-medium text-muted hover:bg-paper hover:text-ink">
+                New chat
+              </button>
+            )}
+          </div>
         </div>
 
         <div
@@ -372,10 +428,26 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                 e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
               }}
               onKeyDown={onKeyDown}
-              placeholder={derived.pending ? "Type yes or no" : "Ask for food, e.g. \u201cpaneer roll under \u20b9250\u201d"}
+              placeholder={voice.listening ? "Listening\u2026" : derived.pending ? "Type yes or no" : "Ask for food, e.g. \u201cpaneer roll under \u20b9250\u201d"}
               aria-label="Message Genie"
               className="max-h-40 min-h-7 flex-1 resize-none bg-transparent py-1.5 leading-6 outline-none placeholder:text-muted/70"
             />
+            {canListen && !busy && (
+              <button
+                type="button"
+                onClick={voice.listening ? voice.stop : voice.start}
+                aria-pressed={voice.listening}
+                aria-label={voice.listening ? "Stop listening" : "Talk to Genie"}
+                title={voice.listening ? "Stop listening" : "Talk to Genie (English or Hinglish)"}
+                className={`relative flex size-9 shrink-0 items-center justify-center rounded-lg ${voice.listening ? "bg-chili text-paper" : "text-muted hover:bg-steel/60 hover:text-ink"}`}
+              >
+                {voice.listening && <span className="absolute inset-0 animate-ping rounded-lg bg-chili/40 motion-reduce:hidden" aria-hidden />}
+                <svg viewBox="0 0 16 16" className="relative size-4" aria-hidden>
+                  <rect x="5.5" y="1.8" width="5" height="8.4" rx="2.5" fill="currentColor" />
+                  <path d="M3.4 7.6a4.6 4.6 0 0 0 9.2 0M8 12.2v2.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
             {busy ? (
               <button type="button" onClick={() => stop()} aria-label="Stop Genie" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-ink text-paper hover:bg-ink/85">
                 <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden>
