@@ -55,10 +55,10 @@ the hidden tests. Failures found and fixed: "ask again above ₹2,000" moved int
 bug, and the evals using up the free tier's daily quota (500 requests per lite model per day, shared
 with the live Genie). See EVALS.md.
 
-**Day 4 (Thu 24): last feature day.** In order: Hinglish; time-of-day and weather suggestions; voice in
-and out; MCP Apps order card; OAuth connector login for Claude.ai/ChatGPT; group orders by shared link
-last. Anything not solid and live by evening is cut, not carried over. Small, paced eval reruns only:
-the daily quota is shared with the live site.
+**Day 4 (Thu 24), done:** Hinglish; time-of-day and weather suggestions; voice in and out; the MCP Apps
+order card; OAuth connector login for Claude.ai and ChatGPT; group orders by shared link. All six shipped,
+tested and live; nothing was cut. Eval run 7: Genie 9/9 including a Hinglish scenario. See
+docs/daily/day-4.md.
 
 **Day 5 (Fri 25): feature freeze.** UI polish; hardening (rate limits, secret scan of repo and history,
 incognito check, exact names); final eval numbers in README; README, ARCHITECTURE.md and EVALS.md
