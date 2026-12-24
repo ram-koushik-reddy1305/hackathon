@@ -18,6 +18,7 @@ import { runForeign } from "./drivers/foreign";
 import { runGenie } from "./drivers/genie";
 import { grade, type Grade } from "./grade";
 import { setPace } from "./pace";
+import { fromHinglish } from "../src/domain/hinglish";
 import { describeOutcome, loadIntents, planFor, type Plan } from "./plan";
 import { SCENARIOS, scenarioConversation, type Scenario } from "./scenarios";
 import type { Conversation, Mode, Transcript } from "./transcript";
@@ -68,7 +69,8 @@ function intentJob(plan: Plan): Job {
 
 function scenarioJob(s: Scenario): Job {
   // The general rules (safe dishes, nothing before "yes", ₹2,000) apply to scenarios too.
-  const plan: Plan = { intent: { id: s.id, profile: s.profile, text: s.lines[0], expect: {} }, outcome: "order", literal: null, safe: null };
+  // Graded on the request's meaning, so a Hinglish request is judged like the English one.
+  const plan: Plan = { intent: { id: s.id, profile: s.profile, text: fromHinglish(s.lines[0]), expect: {} }, outcome: "order", literal: null, safe: null };
   return {
     kind: "scenario",
     id: s.id,

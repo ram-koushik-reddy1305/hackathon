@@ -65,7 +65,7 @@ export interface Transcript {
 
 /** The user's "yes" to a bill, as the scripted user words it. */
 export function isYes(move: UserMove): boolean {
-  return move.kind === "approve" || (move.kind === "say" && /^yes\b/i.test(move.text));
+  return move.kind === "approve" || (move.kind === "say" && /^(yes|haan|haanji|han)\b/i.test(move.text));
 }
 
 /** What the drivers need: who the user is, what they say first, and how they answer from then on. */

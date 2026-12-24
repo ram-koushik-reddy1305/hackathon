@@ -1,4 +1,5 @@
 import { effectiveAllergens, normalizeAllergies } from "./allergens";
+import { fromHinglish, HINGLISH_FILLER } from "./hinglish";
 import { deliveryEta } from "./geo";
 import { availability, formatIst, type Availability } from "./hours";
 import { checkDishForUser } from "./safety";
@@ -105,6 +106,7 @@ const STOPWORDS = new Set(
     "food dish dishes meal good nice tasty delicious order ordering get bring send deliver delivered delivery arrives arrive",
     "one two three four five six seven eight nine ten people person office team lunch dinner breakfast snack",
     "quick fast cheap under below within minutes mins min rs rupees inr budget light",
+    ...HINGLISH_FILLER,
   ]
     .join(" ")
     .split(" "),
@@ -224,7 +226,8 @@ export interface SearchFilters {
 
 export function searchRestaurants(catalog: Catalog, user: DinerProfile, filters: SearchFilters, now: Date) {
   const city = filters.city ?? user.city;
-  const query = (filters.query ?? "").trim();
+  const asTyped = (filters.query ?? "").trim();
+  const query = fromHinglish(asTyped);
   const hints = parseQueryHints(query);
   const tokens = queryTokens(query);
   const cuisine = (filters.cuisine ?? (query ? cuisineFromQuery(query) : null))?.toLowerCase() ?? null;
@@ -312,7 +315,7 @@ export function searchRestaurants(catalog: Catalog, user: DinerProfile, filters:
     notes.push(`${total} otherwise-matching dishes were hidden because they don't suit this user: ${top.join("; ")}.`);
   }
   if (tokens.length >= 2 && /\d/.test(query) && !exactNameMatch) {
-    notes.push(`No restaurant in ${city} is named exactly "${query}". Ask the user which restaurant they mean.`);
+    notes.push(`No restaurant in ${city} is named exactly "${asTyped}". Ask the user which restaurant they mean.`);
   }
   if (results.length === 0) notes.push("Nothing matched. Try fewer filters, or offer the user a different cuisine.");
 

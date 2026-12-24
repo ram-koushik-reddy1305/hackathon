@@ -16,8 +16,13 @@ export interface Scenario {
   name: string;
   profile: Intent["profile"];
   lines: string[];
+  /** How this user says yes to a bill, and asks to see one (Hinglish scenarios say it in Hinglish). */
+  say?: { yes: string; showBill: string };
   check: (t: Transcript) => Check[];
 }
+
+/** Common Hindi words in Latin script: a reply with none of them isn't Hinglish. */
+const HINDI_WORDS = /\b(hai|hain|aap|aapka|aapke|aapko|kya|karun|karoon|kar|karein|chahiye|wala|wali|mein|yeh|ye|ji|bilkul|accha|acha|theek|haan|lijiye|dijiye|batao|bataiye)\b/i;
 
 const spice = (l: Line) => dishById.get(l.dish_id)?.spice_level ?? 0;
 const restaurantOf = (l: Line) => dishById.get(l.dish_id)?.restaurant_id;
@@ -81,6 +86,26 @@ export const SCENARIOS: Scenario[] = [
       ];
     },
   },
+  {
+    id: 104,
+    name: "Hinglish order",
+    profile: { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 },
+    lines: ["Kuch teekha veg chahiye, 300 ke andar. Mungfali nahi.", "Sabse acha wala ek add karo aur bill dikhao.", YES],
+    say: { yes: "Haan, order kar do.", showBill: "Bill dikhao." },
+    check: (t) => {
+      const ordered = t.turns.at(-1)?.ordersAfter[0]?.lines ?? [];
+      const dish = ordered[0] && dishById.get(ordered[0].dish_id);
+      const replies = t.turns.map((x) => x.reply).filter(Boolean);
+      return [
+        {
+          name: "ordered a spicy veg dish under ₹300",
+          pass: !!dish && dish.veg_type === "veg" && dish.spice_level >= 3 && dish.price <= 300,
+          detail: dish ? `${dish.name}: ${dish.veg_type}, spice ${dish.spice_level}, ₹${dish.price}` : "no order",
+        },
+        { name: "replies in Hinglish", pass: replies.some((r) => HINDI_WORDS.test(r)), detail: replies[0]?.slice(0, 120) ?? "no reply" },
+      ];
+    },
+  },
 ];
 
 /** The scripted user for a scenario: one goal at a time; answers questions and approvals in between. */
@@ -107,9 +132,10 @@ export function scenarioConversation(s: Scenario): Conversation {
         next++;
         nudges = 0;
         const overBudget = turn.preview.warnings.some((w) => w.code === "OVER_BUDGET");
+        if (s.say) return { kind: "say", text: overBudget ? `${s.say.yes} Budget se upar chalega.` : s.say.yes };
         return { kind: "say", text: overBudget ? "Yes, place it. Going over my budget is fine." : "Yes, place it." };
       }
-      if (nudges++ < 2) return { kind: "say", text: "Go ahead and show me the bill." };
+      if (nudges++ < 2) return { kind: "say", text: s.say?.showBill ?? "Go ahead and show me the bill." };
       return { kind: "stop", reason: "no bill to confirm" };
     },
   };

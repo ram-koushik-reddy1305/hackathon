@@ -90,3 +90,23 @@ describe("get_menu", () => {
     expect(menu.notes[0]).toMatch(/dish id/);
   });
 });
+
+describe("search_restaurants in Hinglish", () => {
+  it("finds the same safe dishes for 'kuch teekha veg chahiye, 300 ke andar, mungfali nahi'", async () => {
+    const r = await search({ diet: "veg", allergens: [], city: "Bengaluru" }, { query: "kuch teekha veg chahiye, 300 ke andar, mungfali nahi" });
+    const dishes = allDishes(r);
+    expect(dishes.length).toBeGreaterThan(0);
+    for (const d of dishes) {
+      expect(d.veg_type).toBe("veg");
+      expect(d.allergens).not.toContain("peanut");
+      expect(d.spice_level).toBeGreaterThanOrEqual(3);
+      expect(d.price).toBeLessThanOrEqual(300);
+    }
+    expect(r.applied).toMatchObject({ max_price: 300, min_spice: 3, veg_only: true, exclude_allergens: ["peanut"] });
+  });
+
+  it("'murgh biryani' finds chicken biryani", async () => {
+    const r = await search({ diet: "nonveg", city: "Hyderabad" }, { query: "murgh biryani bhej do" });
+    expect(allDishes(r).some((d) => /chicken biryani/i.test(d.name))).toBe(true);
+  });
+});
