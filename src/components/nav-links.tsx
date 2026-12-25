@@ -22,7 +22,7 @@ function Links({ active }: { active: string | null }) {
             href={l.href}
             aria-current={on ? "page" : undefined}
             className={cx(
-              "rounded-md px-2.5 py-1.5 font-medium transition-colors sm:px-3",
+              "rounded-md px-2 py-1.5 font-medium whitespace-nowrap transition-colors sm:px-3",
               on ? "bg-paper/15 text-paper shadow-[inset_0_-2px_0_var(--color-marigold)]" : "text-paper/75 hover:bg-paper/10 hover:text-paper",
             )}
           >
