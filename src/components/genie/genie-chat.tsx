@@ -13,8 +13,8 @@ import { DeliveryMap } from "../delivery-map";
 import { gist, spokenOptions, stopSpeaking, useCanListen, useCanSpeak, useSpokenReplies, useVoiceInput } from "./use-voice";
 import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, OrderProgress, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
 import { GroupShare } from "./group-share";
-import { CartTicket, OrderTicket, ProfileStrip } from "./side-panel";
-import { FINAL_STATUSES, type CartView, type OrderView, type PreviewView, type ProfileView } from "./types";
+import { CartTicket, CartWarnings, ConfirmAction, OrderTicket, ProfileStrip } from "./side-panel";
+import { FINAL_STATUSES, isBlocking, type CartView, type OrderView, type PreviewView, type ProfileView } from "./types";
 
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order", "view_cart"]);
 
@@ -69,14 +69,35 @@ function placedIn(messages: UIMessage[]): Set<string> {
   return ids;
 }
 
-/** Turns the chat API's error body into one readable sentence. */
-function friendlyError(e: Error): string {
+/**
+ * Turns a chat error into one readable sentence. An HTTP error carries Twiggy's JSON error body; an error
+ * inside the reply stream carries the chat route's own plain sentence ("Genie's AI service is busy…",
+ * "Genie has used up today's free AI quota…"), which says more than any generic line could.
+ */
+export function friendlyError(e: Error): string {
+  const message = e.message.trim();
   try {
-    const body = JSON.parse(e.message);
+    const body = JSON.parse(message);
     if (body?.error?.message) return body.error.message;
   } catch {}
-  if (/fetch|network/i.test(e.message)) return "The connection dropped.";
+  if (/failed to fetch|network|load failed/i.test(message)) return "The connection dropped.";
+  // A sentence written for people: short, no markup or JSON, not a stack trace.
+  if (message && message.length <= 300 && /^[A-Z]/.test(message) && !/[{}<>]|\bat\s+\S+\s*\(/.test(message)) return message;
   return "Something went wrong while Genie was replying.";
+}
+
+/**
+ * A reply that ended without saying anything: no words, no question card, no bill, no approval card and no
+ * order. That happens when a turn is cut off (the time limit, a dropped connection, the stop button).
+ */
+export function saidNothing(m: UIMessage): boolean {
+  if (m.role !== "assistant" || textOf(m).trim()) return false;
+  return !m.parts.some((p) => {
+    if (!isToolUIPart(p)) return false;
+    const name = getToolOrDynamicToolName(p);
+    if (name === "ask_user" || name === "place_order") return true;
+    return name === "preview_order" && outcomeOf(p as unknown as ToolPartLike)?.kind === "ok";
+  });
 }
 
 export function GenieChat({ userId, name, profile, initialCart, initialOrder, suggestions, greeting }: Props) {
@@ -155,12 +176,25 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
     api<OrderView>(`/api/orders/${derived.lastOrderId}`).then(setOrder).catch(() => {});
   }, [derived.lastOrderId, order?.order_id, setOrder]);
 
-  /* ---- scrolling: follow new content unless the user scrolled up ---- */
+  /* ---- scrolling: follow new content while the user is at the bottom ---- */
+  // Whether the user was at the bottom is remembered from their own scrolling, not measured after new
+  // content arrives: a bill or an approval card lands in one piece, several hundred pixels tall, and
+  // measuring afterwards would decide the user had scrolled away. Scrolling up to read stops the
+  // following; scrolling back down starts it again.
+  const pinned = useRef(true);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTo({ top: el.scrollHeight });
-  }, [messages]);
+    const onScroll = () => {
+      pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && pinned.current) el.scrollTo({ top: el.scrollHeight });
+  }, [messages, status, derived.pending, order?.status]);
 
   /* ---- sending ---- */
   const send = useCallback(
@@ -181,6 +215,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
       }
       sendMessage({ text: t });
       setText("");
+      pinned.current = true;
       requestAnimationFrame(() => {
         const el = scrollRef.current;
         el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
@@ -262,9 +297,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
       {(!order || FINAL_STATUSES.has(order.status) || cart.lines.length > 0) && (
         <CartTicket cart={cart} besideOrder={!!order && !FINAL_STATUSES.has(order.status)} onEmpty={setCart} />
       )}
-      {cart.lines.length > 0 && !cart.warnings.some((w) => w.code === "OUT_OF_DELIVERY_AREA") && (
-        <GroupShare cart={cart} onCart={setCart} onReviewBill={reviewBill} busy={busy} />
-      )}
+      {cart.lines.length > 0 && !cart.warnings.some(isBlocking) && <GroupShare cart={cart} onCart={setCart} onReviewBill={reviewBill} busy={busy} />}
     </div>
   );
 
@@ -312,13 +345,13 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
           aria-busy={busy}
         >
           {messages.length === 0 ? (
-            <Welcome name={name} greeting={greeting} suggestions={suggestions} onPick={send} cart={cart} onCart={setCart} />
+            <Welcome name={name} greeting={greeting} suggestions={suggestions} onPick={send} cart={cart} onCart={setCart} onReviewBill={reviewBill} />
           ) : (
             <ol className="flex flex-col gap-5 pt-2">
               {messages.map((m, i) =>
                 m.role === "user" ? (
                   <li key={m.id} className="flex justify-end">
-                    <p className="max-w-[85%] rounded-2xl rounded-br-md bg-brand px-4 py-2 whitespace-pre-wrap text-paper">{textOf(m)}</p>
+                    <p className="max-w-[85%] rounded-2xl rounded-br-md bg-brand px-4 py-2 whitespace-pre-wrap text-paper [overflow-wrap:anywhere]">{textOf(m)}</p>
                   </li>
                 ) : (
                   <li key={m.id} className="flex max-w-[95%] flex-col gap-1">
@@ -408,6 +441,14 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                       <BillActions preview={derived.previews.get(derived.lastPreviewId)!} onConfirm={send} onChange={askChange} />
                     )}
                     {i === lastIndex && busy && <Typing />}
+                    {i === lastIndex && !busy && !error && saidNothing(m) && (
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1 text-[0.95rem] text-muted">
+                        <span>Genie stopped before answering.</span>
+                        <button type="button" onClick={() => regenerate()} className="font-semibold text-brand underline-offset-2 hover:underline">
+                          Try again
+                        </button>
+                      </p>
+                    )}
                     {!(i === lastIndex && busy) && <ReplyTime metadata={m.metadata} />}
                   </li>
                 ),
@@ -518,6 +559,7 @@ function Welcome({
   onPick,
   cart,
   onCart,
+  onReviewBill,
 }: {
   name: string;
   greeting: string;
@@ -525,24 +567,27 @@ function Welcome({
   onPick: (s: string) => void;
   cart: CartView;
   onCart: (c: CartView) => void;
+  /** Asks Genie for the bill of an open group order. */
+  onReviewBill: () => void;
 }) {
-  const [emptying, setEmptying] = useState(false);
-  const leftover = cart.lines.length > 0 && cart.restaurant;
+  const [problem, setProblem] = useState<string | null>(null);
+  const inCart = cart.lines.length > 0 && cart.restaurant;
   async function emptyCart() {
-    setEmptying(true);
+    setProblem(null);
     try {
       await api("/api/cart", { method: "DELETE" });
       onCart(await api<CartView>("/api/cart"));
     } catch {
-      // The cart panel still shows the dishes; the user can try again there.
-    } finally {
-      setEmptying(false);
+      setProblem("Couldn't empty the cart. Try again from the cart panel.");
     }
   }
+  const items = `${cart.item_count} ${cart.item_count === 1 ? "item" : "items"}`;
   const [first, ...rest] = suggestions;
   return (
-    <div className="flex h-full flex-col justify-end pb-2 sm:justify-center">
-      <div className="awning-pattern relative overflow-hidden rounded-3xl px-6 py-7 shadow-[0_24px_60px_-30px_rgb(31_28_25/0.75)] ring-1 ring-paper/10 sm:px-9 sm:py-9">
+    // min-h-full, not h-full: when the card is taller than the space (a small phone, a note about the
+    // cart), the box grows and the chat area scrolls, instead of the card being squeezed and clipped.
+    <div className="flex min-h-full flex-col justify-end pb-2 sm:justify-center">
+      <div className="awning-pattern relative shrink-0 overflow-hidden rounded-3xl px-6 py-7 shadow-[0_24px_60px_-30px_rgb(31_28_25/0.75)] ring-1 ring-paper/10 sm:px-9 sm:py-9">
         <SteamingBowl className="pointer-events-none absolute right-7 bottom-7 hidden w-40 text-marigold/85 sm:block" />
         <div className="relative flex flex-col gap-5 sm:pr-40">
           <div>
@@ -551,15 +596,30 @@ function Welcome({
             </p>
             <p className="mt-1 text-[clamp(1.6rem,3.2vw,2.25rem)] leading-tight font-bold tracking-[-0.01em]">What are you in the mood for?</p>
           </div>
-          {leftover && (
-            <div className="flex max-w-prose flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-paper px-3.5 py-2.5 text-[0.95rem] text-ink">
-              <span>
-                {cart.warnings.find((w) => w.code === "OUT_OF_DELIVERY_AREA")?.message ??
-                  `Your cart still has ${cart.item_count} ${cart.item_count === 1 ? "item" : "items"} from ${cart.restaurant!.name} (${rupees(cart.total)}), not ordered. New dishes from there are added to it.`}
-              </span>
-              <button type="button" onClick={emptyCart} disabled={emptying} className="font-semibold text-chili hover:underline disabled:opacity-60">
-                {emptying ? "Emptying…" : "Empty cart"}
-              </button>
+          {inCart && (
+            <div className="flex max-w-prose flex-col gap-1.5 rounded-xl bg-paper px-3.5 py-2.5 text-[0.95rem] text-ink">
+              {cart.group ? (
+                // A group order is open: the cart is shared on purpose, not left over.
+                <>
+                  <p>
+                    Your group order from {cart.restaurant!.name} is open: {items} so far ({rupees(cart.total)}). When everyone&rsquo;s in,
+                    review the bill.
+                  </p>
+                  <button type="button" onClick={onReviewBill} className="inline-flex min-h-11 w-fit items-center rounded-md bg-brand px-3.5 font-semibold text-paper hover:bg-brand-deep">
+                    Review the bill
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Your cart still has {items} from {cart.restaurant!.name} ({rupees(cart.total)}), not ordered. New dishes from there are
+                    added to it.
+                  </p>
+                  <ConfirmAction label="Empty cart" question="Empty the cart?" confirmLabel="Yes, empty it" busyLabel="Emptying…" onConfirm={emptyCart} className="w-fit" />
+                </>
+              )}
+              <CartWarnings warnings={cart.warnings} />
+              {problem && <p className="text-[0.85rem] text-chili">{problem}</p>}
             </div>
           )}
           <div className="flex flex-wrap gap-2.5">

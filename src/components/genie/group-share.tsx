@@ -1,9 +1,20 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { api } from "@/lib/api";
 import { CopyButton } from "../copy-button";
 import type { CartView } from "./types";
+
+const noSubscribe = () => () => {};
+
+/** This site's origin in the browser; null on the server and while hydrating, so both render the same thing first. */
+function useOrigin(): string | null {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => window.location.origin,
+    () => null,
+  );
+}
 
 /**
  * "Order with friends" under the cart: share a link, see friends' picks arrive
@@ -25,6 +36,7 @@ export function GroupShare({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const origin = useOrigin();
   const group = cart.group;
 
   useEffect(() => {
@@ -59,7 +71,9 @@ export function GroupShare({
     });
   }
 
-  const url = group && typeof window !== "undefined" ? `${window.location.origin}${group.link}` : null;
+  // The box depends only on the cart, never on the browser, so the server and the first client render agree
+  // (no hydration error); the link gets the site's address once the browser is in charge.
+  const url = group ? `${origin ?? ""}${group.link}` : null;
   const friends = new Set(cart.lines.map((l) => l.for).filter(Boolean)).size;
   return (
     <div className="rounded-lg bg-paper p-3 ring-1 ring-steel">

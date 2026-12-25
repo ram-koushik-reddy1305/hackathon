@@ -163,6 +163,8 @@
   .genie-md {
     max-width: 62ch;
     font-size: 1.02rem;
+    /* A long link or id with no spaces wraps instead of pushing a phone page sideways. */
+    overflow-wrap: anywhere;
   }
   .genie-md > * + * {
     margin-top: 0.55em;

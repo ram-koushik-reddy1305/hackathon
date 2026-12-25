@@ -1,12 +1,90 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import type { Allergen, Diet } from "@/domain/types";
 import { api } from "@/lib/api";
-import { ALLERGEN_LABEL, DIET_LABEL, istTime, minutes, rupees } from "@/lib/format";
+import { ALLERGEN_LABEL, DIET_LABEL, cx, istTime, minutes, rupees } from "@/lib/format";
 import { FoodMark, Ticket, TicketRow, TicketRule, TicketSteps } from "../ticket";
-import type { CartView, OrderView, ProfileView } from "./types";
+import { isBlocking, waitingUntil, type CartView, type OrderView, type ProfileView } from "./types";
+
+/**
+ * A button for something that can't be undone (cancel an order, empty the cart) that asks first, right
+ * where it was: one tap shows the question, the second tap does it. No pop-up, and "Keep it" is the
+ * button that gets focus.
+ */
+export function ConfirmAction({
+  label,
+  question,
+  confirmLabel,
+  busyLabel,
+  onConfirm,
+  className,
+}: {
+  label: string;
+  question: string;
+  confirmLabel: string;
+  busyLabel: string;
+  onConfirm: () => Promise<void>;
+  className?: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [working, setWorking] = useState(false);
+  const target = "inline-flex min-h-11 items-center rounded-md px-3 font-sans text-[0.9rem] font-semibold";
+
+  if (!asking) {
+    return (
+      <button type="button" onClick={() => setAsking(true)} className={cx(target, "-mx-3 text-chili underline-offset-2 hover:underline", className)}>
+        {label}
+      </button>
+    );
+  }
+  async function confirm() {
+    setWorking(true);
+    try {
+      await onConfirm();
+    } finally {
+      setWorking(false);
+      setAsking(false);
+    }
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape") setAsking(false);
+  };
+  return (
+    <div role="group" aria-label={question} onKeyDown={onKeyDown} className={cx("mt-1 flex flex-col gap-2 font-sans", className)}>
+      <p className="text-[0.9rem] font-semibold">{question}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={confirm} disabled={working} className={cx(target, "bg-chili text-paper hover:bg-chili/90 disabled:opacity-60")}>
+          {working ? busyLabel : confirmLabel}
+        </button>
+        <button
+          type="button"
+          autoFocus
+          onClick={() => setAsking(false)}
+          disabled={working}
+          className={cx(target, "border border-ink/20 bg-paper text-ink hover:border-ink/40")}
+        >
+          Keep it
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Cart warnings: a dish that no longer fits the profile in crimson, the rest (budget, distance) in turmeric. */
+export function CartWarnings({ warnings, className }: { warnings: CartView["warnings"]; className?: string }) {
+  if (!warnings.length) return null;
+  return (
+    <ul className={cx("flex flex-col gap-1 text-[0.85rem]", className)}>
+      {warnings.map((w, i) => (
+        <li key={`${w.code}-${i}`} className={isBlocking(w) ? "font-semibold text-chili" : "text-turmeric"}>
+          ! {w.message}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function ProfileStrip({ profile }: { profile: ProfileView }) {
   const avoid = [...profile.allergens.map((a) => ALLERGEN_LABEL[a as Allergen] ?? a), ...(profile.also_avoids ?? [])];
@@ -39,19 +117,15 @@ export function ProfileStrip({ profile }: { profile: ProfileView }) {
  */
 export function CartTicket({ cart, besideOrder = false, onEmpty }: { cart: CartView | null; besideOrder?: boolean; onEmpty?: (c: CartView) => void }) {
   const empty = !cart || cart.lines.length === 0;
-  const [emptying, setEmptying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function emptyCart() {
-    setEmptying(true);
     setError(null);
     try {
       await api("/api/cart", { method: "DELETE" });
       onEmpty?.(await api<CartView>("/api/cart"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't empty the cart.");
-    } finally {
-      setEmptying(false);
     }
   }
 
@@ -92,23 +166,17 @@ export function CartTicket({ cart, besideOrder = false, onEmpty }: { cart: CartV
             right={cart.budget.remaining >= 0 ? rupees(cart.budget.remaining) : <span className="text-turmeric">over by {rupees(-cart.budget.remaining)}</span>}
           />
           {cart.eta_minutes != null && <p className="mt-2">Arrives in about {minutes(cart.eta_minutes)}</p>}
-          {cart.warnings.length > 0 && (
-            <ul className="mt-2 flex flex-col gap-1 text-[0.85rem] text-turmeric">
-              {cart.warnings.map((w) => (
-                <li key={w.code}>! {w.message}</li>
-              ))}
-            </ul>
-          )}
+          <CartWarnings warnings={cart.warnings} className="mt-2" />
           {besideOrder && <p className="mt-2 text-[0.85rem] opacity-75">These dishes aren&rsquo;t ordered. Ask Genie for the bill to order them, or empty the cart.</p>}
           {onEmpty && (
-            <button
-              type="button"
-              onClick={emptyCart}
-              disabled={emptying}
-              className="mt-3 font-sans text-[0.9rem] font-semibold text-chili underline-offset-2 hover:underline disabled:opacity-60"
-            >
-              {emptying ? "Emptying…" : "Empty cart"}
-            </button>
+            <ConfirmAction
+              label="Empty cart"
+              question={cart.group ? "Empty the cart? This also ends the group order for your friends." : "Empty the cart?"}
+              confirmLabel="Yes, empty it"
+              busyLabel="Emptying…"
+              onConfirm={emptyCart}
+              className="mt-2"
+            />
           )}
           {error && <p className="mt-1 text-[0.85rem] text-chili">{error}</p>}
         </>
@@ -118,13 +186,12 @@ export function CartTicket({ cart, besideOrder = false, onEmpty }: { cart: CartV
 }
 
 export function OrderTicket({ order, onChange, onCancelled }: { order: OrderView; onChange: (o: OrderView) => void; onCancelled?: () => void }) {
-  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancelledAt = "cancelled_at" in order ? order.cancelled_at : null;
   const arrival = "arrives_at" in order ? { at: order.arrives_at, mins: order.minutes_remaining } : null;
+  const opensAt = waitingUntil(order);
 
   async function cancel() {
-    setCancelling(true);
     setError(null);
     try {
       const next = await api<OrderView>(`/api/orders/${order.order_id}/cancel`, { method: "POST", json: { reason: "Cancelled from Genie" } });
@@ -132,8 +199,6 @@ export function OrderTicket({ order, onChange, onCancelled }: { order: OrderView
       if (next.status === "CANCELLED") onCancelled?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't cancel.");
-    } finally {
-      setCancelling(false);
     }
   }
 
@@ -150,6 +215,7 @@ export function OrderTicket({ order, onChange, onCancelled }: { order: OrderView
       )}
       <TicketRule />
       <TicketRow left={<span className="font-bold">Total</span>} right={<span className="font-bold">{rupees(order.total)}</span>} />
+      {opensAt && <p className="mt-1">Waiting for {order.restaurant.name} to open at {istTime(opensAt)}. The kitchen starts then.</p>}
       {order.status !== "DELIVERED" && arrival && (
         <p className="mt-1">
           Arrives at {istTime(arrival.at)} ({arrival.mins} min)
@@ -157,14 +223,10 @@ export function OrderTicket({ order, onChange, onCancelled }: { order: OrderView
       )}
       {order.status === "DELIVERED" && <p className="mt-1">Delivered. Enjoy your meal.</p>}
       {order.can_cancel && (
-        <button
-          type="button"
-          onClick={cancel}
-          disabled={cancelling}
-          className="mt-3 font-sans text-[0.9rem] font-semibold text-chili underline-offset-2 hover:underline disabled:opacity-60"
-        >
-          {cancelling ? "Cancelling…" : "Cancel order"}
-        </button>
+        <>
+          <p className="mt-2 text-[0.8rem] opacity-70">You can cancel until the restaurant starts preparing it.</p>
+          <ConfirmAction label="Cancel order" question="Cancel this order?" confirmLabel="Yes, cancel" busyLabel="Cancelling…" onConfirm={cancel} />
+        </>
       )}
       {error && <p className="mt-1 text-[0.85rem] text-chili">{error}</p>}
       <p className="mt-3 text-[0.75rem] opacity-60">{order.simulation.note}</p>

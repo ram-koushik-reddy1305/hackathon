@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { cx, istTime } from "@/lib/format";
-import type { OrderView } from "./genie/types";
+import { waitingUntil, type OrderView } from "./genie/types";
 
 /**
  * A live map of an order: the restaurant, the delivery address, the route between them, and the rider
@@ -76,8 +76,11 @@ function caption(order: OrderView, data: MapData, now: number): string {
       return `Delivered to ${data.home.label}.`;
     case "OUT_FOR_DELIVERY":
       return mins != null ? `On the way, ${mins <= 1 ? "about a minute" : `${mins} min`} out.` : "On the way.";
-    default:
+    default: {
+      const opensAt = waitingUntil(order);
+      if (opensAt) return `Waiting for ${data.restaurant.name} to open at ${istTime(opensAt)}. The kitchen starts then.`;
       return arrives ? `${data.restaurant.name} has it. The rider sets off soon; it should arrive by ${istTime(arrives)}.` : `${data.restaurant.name} has it.`;
+    }
   }
 }
 

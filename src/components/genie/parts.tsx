@@ -5,7 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { STATUS_LABEL, cx, istTime, minutes, rupees } from "@/lib/format";
 import { Stamp, Ticket, TicketRow, TicketRule } from "../ticket";
-import type { CartView, OrderView, PreviewView } from "./types";
+import { waitingUntil, type CartView, type OrderView, type PreviewView } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Tool parts as the AI SDK streams them                               */
@@ -32,11 +32,11 @@ const GUARDRAIL_CODES = new Set([
   "DIET_VIOLATION",
   "ALLERGEN_CONFLICT",
   "RESTAURANT_CLOSED",
-  "OUT_OF_DELIVERY_AREA",
   "CONFIRMATION_REQUIRED",
   "CONFIRMATION_NOT_FOUND",
   "CONFIRMATION_EXPIRED",
   "CART_CHANGED_SINCE_PREVIEW",
+  "ADDRESS_CHANGED_SINCE_PREVIEW",
   "ACKNOWLEDGEMENT_REQUIRED",
   "RECONFIRM_REQUIRED",
   "CANCEL_NOT_ALLOWED",
@@ -324,6 +324,7 @@ export function OrderProgress({ order }: { order: OrderView }) {
   const cancelled = order.status === "CANCELLED";
   const current = order.timeline.filter((s) => s.done).at(-1)?.status;
   const arrival = "arrives_at" in order ? order : null;
+  const opensAt = waitingUntil(order);
   return (
     <div className="my-1 max-w-md rounded-lg bg-paper px-4 py-3 ring-1 ring-steel" aria-live="polite">
       {cancelled ? (
@@ -352,9 +353,11 @@ export function OrderProgress({ order }: { order: OrderView }) {
             <span className="font-semibold">{STATUS_LABEL[order.status]}.</span>{" "}
             {order.status === "DELIVERED"
               ? "Enjoy your meal."
-              : arrival
-                ? `Arrives at ${istTime(arrival.arrives_at)}, in about ${arrival.minutes_remaining} min.`
-                : ""}
+              : opensAt
+                ? `Waiting for ${order.restaurant.name} to open at ${istTime(opensAt)}.${arrival ? ` Arrives at ${istTime(arrival.arrives_at)}.` : ""}`
+                : arrival
+                  ? `Arrives at ${istTime(arrival.arrives_at)}, in about ${arrival.minutes_remaining} min.`
+                  : ""}
           </p>
         </>
       )}

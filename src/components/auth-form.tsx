@@ -128,11 +128,11 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         <div className="mt-3 flex flex-col gap-2">
           <button type="button" onClick={demo} disabled={pending} className={cx(tryBtn)}>
             <span className="font-semibold">Use the demo account</span>
-            <span className="text-sm text-muted">Asha in Bengaluru: vegetarian, allergic to peanuts, ₹600 per order</span>
+            <span className="text-sm text-muted">Asha in Bengaluru: vegetarian, allergic to peanuts, ₹600 per order. Shared by everyone who tries it</span>
           </button>
           <button type="button" onClick={guest} disabled={pending} className={cx(tryBtn)}>
             <span className="font-semibold">Start as a guest</span>
-            <span className="text-sm text-muted">A fresh account with your own diet, allergies and city</span>
+            <span className="text-sm text-muted">A fresh, private account with your own diet, allergies and city</span>
           </button>
         </div>
       </section>

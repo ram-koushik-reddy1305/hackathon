@@ -144,7 +144,7 @@ export function ProfileForm({ initial, welcome, memory }: { initial: ProfileForm
                 <label
                   key={d}
                   className={cx(
-                    "flex cursor-pointer flex-col rounded-md border bg-paper px-4 py-2.5",
+                    "flex cursor-pointer flex-col rounded-md border bg-paper px-4 py-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand",
                     v.diet === d ? "border-brand ring-1 ring-brand" : "border-ink/15 hover:border-ink/35",
                   )}
                 >

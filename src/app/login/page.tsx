@@ -33,6 +33,10 @@ export default function LoginPage() {
               </dl>
               <TicketRule />
               <p className="text-[0.85rem]">Asha, Indiranagar, Bengaluru. Vegetarian, allergic to peanuts, ₹600 per order. Reset on every deploy.</p>
+              <p className="mt-2 text-[0.85rem]">
+                Everyone who tries the demo shares this account, so you may see their orders. &ldquo;Start as a guest&rdquo; gives you a
+                private one.
+              </p>
             </Ticket>
           </div>
         </aside>

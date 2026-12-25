@@ -24,6 +24,26 @@ describe("what Genie says aloud", () => {
     expect(gist("It's rated 4.5 and arrives in 30 minutes. Want it?")).toBe("It's rated 4.5 and arrives in 30 minutes. Want it?");
   });
 
+  it("keeps the next sentence after a short opener, so the substance isn't lost (tester 3's replies)", () => {
+    expect(gist("Sure! I've added 1 Masala Dosa (Regular, ₹272) from Tadka Cafe 73 to your cart. Shall I show you the bill?")).toBe(
+      "Sure! I've added 1 Masala Dosa from Tadka Cafe 73 to your cart. Shall I show you the bill?",
+    );
+    expect(gist("Haan ji! Yeh teekha aur veg hai: Mysore Masala Dosa, ₹272. Thoda spicy hai. Add kar doon?")).toBe(
+      "Haan ji! Yeh teekha aur veg hai: Mysore Masala Dosa, ₹272. Add kar doon?",
+    );
+  });
+
+  it("always says when an order arrives", () => {
+    expect(
+      gist(
+        "Your order has been placed! It's from Tadka Cafe 73 and is estimated to arrive at 01:49 pm. Your order ID is ord_L19I26jFNx8G. Enjoy your meal!",
+      ),
+    ).toBe("Your order has been placed! It's from Tadka Cafe 73 and is estimated to arrive at 01:49 pm. Enjoy your meal!");
+    expect(gist("Done, your order from Chaat Hub 1 is in. The kitchen has it now. It should arrive by 2:15 pm. Enjoy!")).toBe(
+      "Done, your order from Chaat Hub 1 is in. It should arrive by 2:15 pm. Enjoy!",
+    );
+  });
+
   it("says options by name, keeping the size only when two would sound the same", () => {
     expect(spokenOptions(["Idli Sambar (Large), ₹272", "Sprouts Chaat (Regular), ₹322", "Millet Khichdi, ₹322"])).toBe(
       "Idli Sambar, Sprouts Chaat or Millet Khichdi",

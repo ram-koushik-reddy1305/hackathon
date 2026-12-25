@@ -177,11 +177,18 @@ function subscribeSpeak(onChange: () => void) {
   };
 }
 
+/** A sentence that says when the food comes: worth hearing even from the middle of a reply. */
+const ARRIVAL = /\b(arriv(e|es|ed|ing|al)|delivered (by|at|in))\b/i;
+
+/** "Sure!" or "Your order has been placed!": an opener this short says little on its own. */
+const SHORT_OPENER_WORDS = 5;
+
 /**
  * What to say for a reply: the gist, because the details are on screen and people read faster than a
  * voice talks. The first sentence (what happened) and the last (usually the question), the names
- * from any list, and none of the bracketed details such as sizes and prices. It's cut from the reply
- * itself, with no AI in between, so it can't say anything the reply didn't.
+ * from any list, and none of the bracketed details such as sizes and prices. When the first sentence
+ * is a short opener, the next one is kept too, and a sentence saying when the order arrives is always
+ * kept. It's cut from the reply itself, with no AI in between, so it can't say anything the reply didn't.
  */
 export function gist(text: string): string {
   // The reply in order: its sentences, and where a list was, the list's dish names.
@@ -202,6 +209,11 @@ export function gist(text: string): string {
   }
   const sentences = parts.filter((p): p is { sentence: string } => "sentence" in p);
   const keep = new Set(sentences.length <= 2 ? sentences : [sentences[0], sentences[sentences.length - 1]]);
+  if (sentences.length > 2) {
+    if (sentences[0].sentence.split(/\s+/).length <= SHORT_OPENER_WORDS) keep.add(sentences[1]);
+    const when = sentences.find((p) => ARRIVAL.test(p.sentence));
+    if (when) keep.add(when);
+  }
   return parts
     .map((p) => ("list" in p ? `${spokenList(p.list.filter(Boolean))}.` : keep.has(p) ? p.sentence : ""))
     .filter((t) => t && t !== ".")

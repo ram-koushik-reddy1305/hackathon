@@ -69,8 +69,7 @@ async function OrderLoader({ params }: { params: PageProps<"/orders/[id]">["para
           </div>
         </dl>
         <p className="mt-8 text-muted">
-          This page updates by itself. You can cancel until the restaurant starts preparing the food. Orders move faster than
-          real life here: {order.simulation.note.toLowerCase()}
+          This page updates by itself. Orders move faster than real life here: {order.simulation.note.toLowerCase()}
         </p>
         <p className="mt-4 text-muted">
           Questions about it?{" "}
