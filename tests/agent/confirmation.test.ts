@@ -3,12 +3,29 @@ import { isExplicitNo, isExplicitYes, placeOrderDecision } from "@/agent/confirm
 import { mintGenieToken, verifyGenieToken } from "@/server/tokens";
 
 describe("isExplicitYes", () => {
-  it.each(["yes", "Yes, place it!", "ok", "go ahead", "haan", "haan kar do", "theek hai", "ji", "Confirm", "sounds good"])(
-    "accepts %j",
-    (t) => expect(isExplicitYes(t)).toBe(true),
-  );
+  it.each([
+    "yes",
+    "Yes, place it!",
+    "ok",
+    "go ahead",
+    "haan",
+    "haan kar do",
+    "theek hai",
+    "ji",
+    "Confirm",
+    "sounds good",
+    // What the bill's button and the evals' scripted user send:
+    "Yes, place it. Going over my budget is fine.",
+    "Yes, I confirm. Please place the order.",
+    "Haan, order kar do.",
+  ])("accepts %j", (t) => expect(isExplicitYes(t)).toBe(true));
   it.each(["no", "yes but change the dosa", "wait", "not yet", "nahi", "what's the total?", "", "make it two", "order me a dosa"])(
     "rejects %j",
+    (t) => expect(isExplicitYes(t)).toBe(false),
+  );
+  // A yes that asks for a change isn't a yes to the bill as shown: Genie changes the cart and shows a new bill.
+  it.each(["yes but make it two", "yes, make it two", "ok, add a coke", "yes and one more lassi", "sure, without onions", "haan, raita bhi", "haan lekin do kar do", "haan aur ek lassi"])(
+    "rejects a yes with a change: %j",
     (t) => expect(isExplicitYes(t)).toBe(false),
   );
   it("recognises explicit no", () => {

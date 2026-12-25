@@ -21,6 +21,12 @@ const YES = [
   /^(haan|haa|ha|han|hanji|haanji|ji|ji haan|bilkul|theek hai|thik hai|thik h|chalega|kar do|kardo|order kar do|order karo|place kar do)\b/,
 ];
 const NO = /\b(no|nope|nah|not|don'?t|do not|cancel|wait|stop|hold on|change|nahi|nahin|na|mat|ruko|rehne do)\b/;
+/**
+ * Words that ask for something different, so the message is not a plain yes to the bill as
+ * shown: "yes but make it two", "ok, add a coke", "haan, raita bhi". The safe reading of those
+ * is "not yet": Genie makes the change and shows a new bill.
+ */
+const CHANGE = /\b(but|also|add|plus|instead|extra|more|another|except|without|swap|remove|replace|make it|aur|bhi|lekin|magar|par|badal|badlo|hata|hatao)\b/;
 
 function normalize(text: string): string {
   return text
@@ -31,10 +37,10 @@ function normalize(text: string): string {
     .trim();
 }
 
-/** "yes", "Yes, place it!", "haan kar do" -> true. "yes but change it", "no" -> false. */
+/** "yes", "Yes, place it!", "haan kar do" -> true. "no", "yes but change it", "yes, make it two" -> false. */
 export function isExplicitYes(text: string): boolean {
   const t = normalize(text);
-  if (!t || NO.test(t)) return false;
+  if (!t || NO.test(t) || CHANGE.test(t)) return false;
   return YES.some((re) => re.test(t));
 }
 
