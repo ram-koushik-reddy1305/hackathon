@@ -535,34 +535,36 @@ function Welcome({
     }
   }
   return (
-    <div className="flex h-full flex-col justify-end gap-4 pb-2 sm:justify-center">
-      <p className="text-2xl font-semibold sm:text-3xl">Hi {name.split(" ")[0]}. What are you in the mood for?</p>
-      {leftover && (
-        <div className="flex max-w-prose flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-paper px-3 py-2 text-[0.95rem] ring-1 ring-steel">
-          <span>
-            Your cart still has {cart.item_count} {cart.item_count === 1 ? "item" : "items"} from {cart.restaurant!.name} ({rupees(cart.total)}), not ordered. New
-            dishes from there are added to it.
-          </span>
-          <button type="button" onClick={emptyCart} disabled={emptying} className="font-semibold text-chili hover:underline disabled:opacity-60">
-            {emptying ? "Emptying…" : "Empty cart"}
-          </button>
+    <div className="flex h-full flex-col justify-end pb-2 sm:justify-center">
+      <div className="awning-pattern flex flex-col gap-4 rounded-2xl px-5 py-6 shadow-[0_18px_40px_-24px_rgb(31_26_102/0.7)] sm:px-7 sm:py-8">
+        <p className="text-2xl font-semibold sm:text-3xl">Hi {name.split(" ")[0]}. What are you in the mood for?</p>
+        {leftover && (
+          <div className="flex max-w-prose flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-paper px-3 py-2 text-[0.95rem] text-ink">
+            <span>
+              Your cart still has {cart.item_count} {cart.item_count === 1 ? "item" : "items"} from {cart.restaurant!.name} ({rupees(cart.total)}), not
+              ordered. New dishes from there are added to it.
+            </span>
+            <button type="button" onClick={emptyCart} disabled={emptying} className="font-semibold text-chili hover:underline disabled:opacity-60">
+              {emptying ? "Emptying…" : "Empty cart"}
+            </button>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {suggestions.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onPick(s)}
+              className="rounded-full border border-paper/30 bg-paper/10 px-3.5 py-1.5 text-left text-[0.95rem] text-paper backdrop-blur-sm transition-colors hover:border-marigold hover:bg-marigold hover:text-ink"
+            >
+              {s}
+            </button>
+          ))}
         </div>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {suggestions.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => onPick(s)}
-            className="rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-left text-[0.95rem] hover:border-brand hover:text-brand"
-          >
-            {s}
-          </button>
-        ))}
+        <p className="max-w-prose text-sm text-paper/70">
+          Genie only shows dishes that fit your profile, and nothing is ordered until you say yes to the bill.
+        </p>
       </div>
-      <p className="max-w-prose text-sm text-muted">
-        Genie only shows dishes that fit your profile, and nothing is ordered until you say yes to the bill.
-      </p>
     </div>
   );
 }

@@ -16,8 +16,8 @@ export default function LoginPage() {
             <AuthForm mode="login" />
           </div>
         </div>
-        <aside aria-label="Test login" className="hidden lg:block lg:pt-28">
-          <div className="max-w-[19rem] rotate-[1.5deg]">
+        <aside aria-label="Test login" className="awning-pattern hidden items-center justify-center rounded-3xl px-10 py-16 lg:flex">
+          <div className="w-full max-w-[19rem] rotate-[1.5deg]">
             <Ticket>
               <TicketRow left={<span className="font-bold">TWIGGY</span>} right="TEST LOGIN" />
               <TicketRule />
