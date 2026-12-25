@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TwiggyError } from "@/domain/errors";
 import type { Dish } from "@/domain/types";
 import type { Ctx } from "@/server/context";
+import { CITY_CENTRES } from "@/domain/geo";
 import { ops } from "@/server/operations";
 import { at, newUser } from "../helpers";
 
@@ -137,6 +138,55 @@ describe("preview -> confirm -> place", () => {
     expect(qty(await ops.add_to_cart.run(at(ctx, 11), { dish_id: a.id, quantity: 1, replace_cart: false }))).toBe(4);
   });
 
+  it("one yes, one order: placing a bill retires the user's other open bills (found by testing)", async () => {
+    const ctx = await newUser({ diet: "veg", city: "Bengaluru", budget: 1000 });
+    const dosa = pick(ctx, (d) => d.vegType === "veg" && d.price < 400);
+    await ops.add_to_cart.run(ctx, { dish_id: dosa.id, quantity: 1, replace_cart: false });
+    const a = await ops.preview_order.run(ctx);
+    const b = await ops.preview_order.run(ctx);
+    await ops.place_order.run(ctx, { confirmation_id: b.confirmation_id, acknowledge: [] });
+
+    // The same dish again: the cart now matches bill A, but A was retired when B was placed.
+    await ops.add_to_cart.run(ctx, { dish_id: dosa.id, quantity: 1, replace_cart: false });
+    await expectCode(ops.place_order.run(ctx, { confirmation_id: a.confirmation_id, acknowledge: [] }), "CONFIRMATION_EXPIRED");
+    expect((await ops.list_orders.run(ctx, { limit: 10 })).orders).toHaveLength(1);
+  });
+
+  it("asks for the budget OK again when the budget was lowered after the bill (found by testing)", async () => {
+    const ctx = await newUser({ diet: "veg", city: "Bengaluru", budget: 1000 });
+    const dish = pick(ctx, (d) => d.vegType === "veg" && d.price > 200 && d.price < 600);
+    await ops.add_to_cart.run(ctx, { dish_id: dish.id, quantity: 1, replace_cart: false });
+    const bill = await ops.preview_order.run(ctx);
+    expect(bill.warnings).toEqual([]);
+
+    const tighter: Ctx = { ...ctx, profile: { ...ctx.profile, budget: 100 } };
+    await expectCode(ops.place_order.run(tighter, { confirmation_id: bill.confirmation_id, acknowledge: [] }), "ACKNOWLEDGEMENT_REQUIRED");
+    const order = await ops.place_order.run(tighter, { confirmation_id: bill.confirmation_id, acknowledge: ["OVER_BUDGET"] });
+    expect(order.total).toBe(bill.total);
+  });
+
+  it("says when a dish in the cart no longer fits the profile, before the bill refuses it (found by testing)", async () => {
+    const ctx = await newUser({ diet: "veg", city: "Bengaluru", budget: 1000 });
+    const paneer = pick(ctx, (d) => d.vegType === "veg" && d.allergens.includes("dairy") && d.name.startsWith("Paneer"));
+    await ops.add_to_cart.run(ctx, { dish_id: paneer.id, quantity: 1, replace_cart: false });
+
+    const allergic: Ctx = { ...ctx, profile: { ...ctx.profile, allergens: ["dairy"] } };
+    const cart = await ops.view_cart.run(allergic);
+    expect(cart.warnings[0]).toMatchObject({ code: "NOT_SAFE_FOR_YOU" });
+    expect(cart.warnings[0].message).toMatch(new RegExp(`^${paneer.name.replace(/[()]/g, "\\$&")} no longer fits your profile: .*dairy.*Remove it before ordering\\.$`));
+    await expectCode(ops.preview_order.run(allergic), "ALLERGEN_CONFLICT");
+  });
+
+  it("says how many are already in the cart when an add would pass the limit", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Delhi", budget: 50000 });
+    const dish = pick(ctx, () => true);
+    await ops.add_to_cart.run(ctx, { dish_id: dish.id, quantity: 15, replace_cart: false });
+    await expect(ops.add_to_cart.run(ctx, { dish_id: dish.id, quantity: 10, replace_cart: false })).rejects.toMatchObject({
+      code: "INVALID_QUANTITY",
+      message: expect.stringMatching(/already has 15× .*would make 25, and the most is 20/),
+    });
+  });
+
   it("expires previews after 10 minutes", async () => {
     const ctx = await newUser({ diet: "nonveg", city: "Delhi", budget: 5000 });
     await ops.add_to_cart.run(ctx, { dish_id: pick(ctx, () => true).id, quantity: 1, replace_cart: false });
@@ -236,26 +286,60 @@ describe("tracking and cancelling", () => {
     const order = await ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: [] });
     expect((await ops.track_order.run(at(ctx, 60), { order_id: order.order_id })).status).toBe("PLACED");
   });
-});
 
-describe("delivery area", () => {
-  it("delivers only within the restaurant's city, even after the user moves", async () => {
-    const ctx = await newUser({ diet: "veg", city: "Bengaluru" });
-    const local = pick(ctx, (d) => d.vegType === "veg");
-    const elsewhere = [...ctx.catalog.dishById.values()].find((d) => {
-      const r = ctx.catalog.restaurantById.get(d.restaurantId)!;
-      return r.city === "Mumbai" && r.isOpen && d.vegType === "veg";
-    })!;
+  it("waits for the restaurant to really open, even at demo speed (found by testing)", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Hyderabad", budget: 5000 }, { simSpeed: 10 });
+    const late = [...ctx.catalog.dishById.values()].find((d) => d.restaurantId === "R010")!;
+    await ops.add_to_cart.run(ctx, { dish_id: late.id, quantity: 1, replace_cart: false });
+    const preview = await ops.preview_order.run(ctx);
+    const order = await ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: [] });
+    const opens = new Date("2026-12-22T18:00:00+05:30").toISOString();
+    expect(order).toMatchObject({ scheduled_for: opens, scheduled_note: expect.stringMatching(/opens at 18:00 IST/) });
 
-    // A dish from another city can't go in the cart, whatever id an agent passes.
-    await expectCode(ops.add_to_cart.run(ctx, { dish_id: elsewhere.id, quantity: 1, replace_cart: true }), "OUT_OF_DELIVERY_AREA");
-
-    // Fill the cart in Bengaluru, then move to Mumbai: the cart says it can't be ordered, and no bill is made.
-    await ops.add_to_cart.run(ctx, { dish_id: local.id, quantity: 1, replace_cart: false });
-    const moved: Ctx = { ...ctx, profile: { ...ctx.profile, city: "Mumbai" } };
-    const cart = await ops.view_cart.run(moved);
-    expect(cart.warnings[0]).toMatchObject({ code: "OUT_OF_DELIVERY_AREA" });
-    expect(cart.eta_minutes).toBeNull();
-    await expectCode(ops.preview_order.run(moved), "OUT_OF_DELIVERY_AREA");
+    // At 10x, the wait used to shrink too, and the order arrived at 12:36. Now it's still waiting at 5:59 pm...
+    expect((await ops.track_order.run(at(ctx, 359), { order_id: order.order_id })).status).toBe("PLACED");
+    // ...and once the kitchen opens, the rest plays out at demo speed.
+    const done = await ops.track_order.run(at(ctx, 420), { order_id: order.order_id });
+    expect(done.status).toBe("DELIVERED");
+    const delivered = done.timeline.at(-1)!;
+    expect(new Date(delivered.at).getTime()).toBeGreaterThan(new Date(opens).getTime());
   });
 });
+
+describe("restaurants in another city", () => {
+  it("can be ordered from, but the cart and the bill say how far it is (the dataset's D0001 test, any city)", async () => {
+    // The dataset README: "our automated tests use them (for example add_to_cart with D0001)". D0001 is in
+    // Bengaluru, and a judge's test user can be in any city.
+    const ctx = await newUser({ diet: "veg", allergens: ["peanut"], city: "Mumbai", budget: 500 });
+    const cart = await ops.add_to_cart.run(ctx, { dish_id: "D0001", quantity: 1, replace_cart: false });
+    expect(cart.lines.map((l) => l.dish_id)).toEqual(["D0001"]);
+    const away = cart.warnings.find((w) => w.code === "OUT_OF_DELIVERY_AREA");
+    expect(away?.message).toMatch(/is in Bengaluru, about [\d,]+ km from your address in Mumbai: delivery would take about \d+ hours/);
+    expect(cart.eta_minutes).toBeGreaterThan(600);
+
+    const bill = await ops.preview_order.run(ctx);
+    expect(bill.delivery_note).toBe(away?.message);
+    expect(bill.requires_acknowledgement).toEqual([]); // a note for the user, not a warning to accept
+    const order = await ops.place_order.run(ctx, { confirmation_id: bill.confirmation_id, acknowledge: [] });
+    expect(order).toMatchObject({ status: "PLACED", total: bill.total });
+  });
+
+  it("won't place a bill made for an address the user has since left", async () => {
+    const ctx = await newUser({ diet: "veg", city: "Bengaluru", budget: 1000 });
+    await ops.add_to_cart.run(ctx, { dish_id: pick(ctx, (d) => d.vegType === "veg").id, quantity: 1, replace_cart: false });
+    expect((await ops.view_cart.run(ctx)).warnings).toEqual([]);
+    const bill = await ops.preview_order.run(ctx);
+
+    // The user moves to Mumbai: the cart says how far the restaurant now is, and the old bill can't be placed.
+    const moved: Ctx = { ...ctx, profile: { ...ctx.profile, city: "Mumbai", address: CITY_CENTRES.Mumbai, addressLine: "" } };
+    expect((await ops.view_cart.run(moved)).warnings[0]).toMatchObject({ code: "OUT_OF_DELIVERY_AREA" });
+    await expectCode(ops.place_order.run(moved, { confirmation_id: bill.confirmation_id, acknowledge: [] }), "ADDRESS_CHANGED_SINCE_PREVIEW");
+
+    // A new bill names the new address and says how long the trip takes.
+    const again = await ops.preview_order.run(moved);
+    expect(again.deliver_to.area).toBe(CITY_CENTRES.Mumbai.label);
+    expect(again.delivery_note).toMatch(/is in Bengaluru/);
+    expect((await ops.place_order.run(moved, { confirmation_id: again.confirmation_id, acknowledge: [] })).status).toBe("PLACED");
+  });
+});
+

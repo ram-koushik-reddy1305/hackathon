@@ -316,6 +316,8 @@ export interface PreviewSnapshot {
   etaMinutes: number;
   scheduledFor: string | null; // ISO time if the restaurant opens later
   warnings: string[];
+  /** Set when the restaurant is in another city: how far, and how long delivery takes. */
+  deliveryNote?: string | null;
 }
 
 /** A preview_order result. Its id is the confirmation id that place_order requires. */

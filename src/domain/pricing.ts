@@ -30,7 +30,8 @@ export function orderWarnings(total: number, budget: number): OrderWarning[] {
 }
 
 export function describeWarning(w: OrderWarning, total: number, budget: number): string {
+  const rs = (n: number) => `₹${n.toLocaleString("en-IN")}`;
   return w === "OVER_BUDGET"
-    ? `This order (₹${total}) is over your usual budget of ₹${budget}.`
-    : `This order (₹${total}) is above ₹${HIGH_VALUE_THRESHOLD}, so it needs a second confirmation.`;
+    ? `This order (${rs(total)}) is over your usual budget of ${rs(budget)}.`
+    : `This order (${rs(total)}) is above ${rs(HIGH_VALUE_THRESHOLD)}, so it needs a second confirmation.`;
 }

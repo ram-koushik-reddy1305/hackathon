@@ -22,6 +22,15 @@ import type { Ctx } from "./context";
 
 export const MAX_NOTES = 20;
 const SAFETY_WORDS = /\b(allerg\w*|intoleran\w*|anaphyla\w*|vegetarian|vegan|jain|eggetarian|non[- ]?veg\w*|halal|kosher|celiac|coeliac)\b/i;
+/**
+ * Avoiding an allergen is a profile matter too, even without the word "allergic": "avoid gluten",
+ * "no eggs for me", "cannot eat shellfish", "dairy-free" (found by testing). A note can't enforce
+ * anything, so the user would wrongly think it was handled.
+ */
+const AVOIDING = /\b(no|avoid\w*|without|skip|can'?t eat|cannot eat|don'?t eat|do not eat|not eat)\b/i;
+const ALLERGEN_WORDS = /\b(peanuts?|groundnuts?|nuts?|tree ?nuts?|cashews?|almonds?|walnuts?|pistachios?|dairy|milk|lactose|gluten|wheat|soy|soya|eggs?|shell ?fish|prawns?|shrimps?|crabs?|lobsters?|sesame)\b/i;
+const FREE_FROM = /\b(gluten|dairy|nut|peanut|egg|soy|lactose|wheat)[- ]free\b/i;
+const isProfileMatter = (note: string) => SAFETY_WORDS.test(note) || FREE_FROM.test(note) || (AVOIDING.test(note) && ALLERGEN_WORDS.test(note));
 
 export async function listPreferences(db: Db, userId: string) {
   const rows = await db.select().from(preferences).where(eq(preferences.userId, userId)).orderBy(asc(preferences.createdAt));
@@ -30,7 +39,7 @@ export async function listPreferences(db: Db, userId: string) {
 
 export async function rememberPreference(ctx: Ctx, raw: string) {
   const note = raw.replace(/\s+/g, " ").trim();
-  if (SAFETY_WORDS.test(note)) {
+  if (isProfileMatter(note)) {
     throw new TwiggyError("USE_PROFILE", "Diet and allergies can't be saved as notes; they belong in the profile, where every order is checked against them.");
   }
   // Notes go back into assistants' prompts later, so they get the same check as restaurant text.

@@ -3,7 +3,7 @@ import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { account, preferences, user } from "@/db/schema";
+import { account, cartItems, carts, preferences, user } from "@/db/schema";
 import { DEMO_LOGIN } from "@/lib/demo";
 import { TwiggyError } from "@/domain/errors";
 import { normalizeCity } from "@/domain/places";
@@ -80,4 +80,19 @@ export async function ensureDemoAccount(db: Db): Promise<"created" | "reset"> {
   // Judges share this account: start each deploy without the last visitor's notes.
   await db.delete(preferences).where(eq(preferences.userId, userId));
   return existing ? "reset" : "created";
+}
+
+/**
+ * Everyone who tries the README's demo login shares this one account, so each sign-in starts with an
+ * empty cart and no open group order instead of the last visitor's (found by testing: the second person's
+ * Genie showed the first person's cart). Orders stay: they're history. Other accounts are untouched.
+ */
+export async function resetDemoCartOnSignIn(db: Db, userId: string, now = new Date()): Promise<boolean> {
+  const [u] = await db.select({ email: user.email }).from(user).where(eq(user.id, userId)).limit(1);
+  if (u?.email !== DEMO_LOGIN.email) return false;
+  await db.delete(cartItems).where(eq(cartItems.userId, userId));
+  await db.update(carts).set({ restaurantId: null, updatedAt: now }).where(eq(carts.userId, userId));
+  const { closeGroup } = await import("./group");
+  await closeGroup(db, userId, now);
+  return true;
 }

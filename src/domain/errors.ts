@@ -13,10 +13,6 @@ export const ERROR_CODES = {
   USE_PROFILE: { http: 422, hint: "Diet and allergies are enforced from the profile, not from notes. Ask the user to update them on their Twiggy profile page." },
 
   RESTAURANT_CLOSED: { http: 409, hint: "This restaurant is closed today. Suggest an open restaurant instead." },
-  OUT_OF_DELIVERY_AREA: {
-    http: 422,
-    hint: "Restaurants deliver only within their own city. Search restaurants in the user's city instead; ask the user before emptying the cart.",
-  },
   DIET_VIOLATION: { http: 422, hint: "Do not add this dish. Tell the user why and offer a dish that fits their diet." },
   ALLERGEN_CONFLICT: { http: 422, hint: "Do not add this dish. Tell the user which allergen it contains and offer a safe alternative." },
   INVALID_QUANTITY: { http: 422, hint: "Quantity must be a whole number from 1 to 20 (0 removes the item)." },
@@ -31,6 +27,10 @@ export const ERROR_CODES = {
   CONFIRMATION_NOT_FOUND: { http: 404, hint: "Call preview_order again and show the new preview to the user." },
   CONFIRMATION_EXPIRED: { http: 410, hint: "The preview expired. Call preview_order again and re-confirm with the user." },
   CART_CHANGED_SINCE_PREVIEW: { http: 409, hint: "The cart changed after the preview. Preview again and re-confirm with the user." },
+  ADDRESS_CHANGED_SINCE_PREVIEW: {
+    http: 409,
+    hint: "The user's delivery address changed after this bill was made. Call preview_order again and show the user the new bill (address, delivery time, total) before placing it.",
+  },
   ACKNOWLEDGEMENT_REQUIRED: { http: 428, hint: "Show the listed warnings to the user, get an explicit yes for each, then call place_order with acknowledge set." },
   GROUP_CLOSED: { http: 410, hint: "Ask the host to share a new group order link." },
   RECONFIRM_REQUIRED: {

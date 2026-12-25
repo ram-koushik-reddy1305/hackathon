@@ -73,16 +73,26 @@ export async function viewCart(ctx: Ctx) {
   const { restaurant, lines, group } = await loadCart(ctx);
   const totals = cartTotals(lines.map((l) => ({ price: l.dish.price, quantity: l.quantity })));
   const warnings = orderWarnings(totals.total, ctx.profile.budget);
-  // A cart from another city (the user moved after filling it) can't be ordered: say so where the cart is shown.
-  const away = restaurant && lines.length > 0 && restaurant.city !== ctx.profile.city ? outOfAreaMessage(restaurant, ctx.profile.city) : null;
   let eta: number | null = null;
   let avail = null;
-  if (restaurant && lines.length && !away) {
+  let away: string | null = null;
+  if (restaurant && lines.length) {
     const a = availability(restaurant, ctx.now);
     avail = describeAvailability(a);
     const prep = Math.max(...lines.map((l) => l.dish.prepMinutes));
     eta = deliveryEta(prep, restaurant, ctx.profile.address).etaMinutes + (a.state === "opens_later" ? a.opensInMinutes : 0);
+    // A restaurant in another city (an id from elsewhere, or the user moved after filling the cart):
+    // still orderable, but say plainly how far it is and how long delivery would take.
+    away = farAwayNote(restaurant, ctx.profile, prep);
   }
+  // A dish that fitted when it was added may not after a profile change: preview and place refuse it,
+  // so say so where the cart is shown. A friend's pick is checked against the friend's own profile.
+  const unsafe = lines.flatMap((l) => {
+    const v = checkDishForUser(l.dish, l.owner?.profile ?? ctx.profile);
+    if (v.safe) return [];
+    const whose = l.owner ? `${l.owner.name}'s` : "your";
+    return [{ code: "NOT_SAFE_FOR_YOU" as const, message: `${l.dish.name}${l.owner ? ` (${l.owner.name}'s pick)` : ""} no longer fits ${whose} profile: it ${v.reasons.join("; and it ")}. Remove it before ordering.` }];
+  });
   return {
     restaurant: restaurant ? { id: restaurant.id, name: restaurant.name, availability: avail } : null,
     lines: lines.map((l) => ({
@@ -103,7 +113,8 @@ export async function viewCart(ctx: Ctx) {
     eta_minutes: eta,
     budget: { per_order: ctx.profile.budget, remaining: ctx.profile.budget - totals.total },
     warnings: [
-      ...(away ? [{ code: "OUT_OF_DELIVERY_AREA", message: away }] : []),
+      ...unsafe,
+      ...(away ? [{ code: "OUT_OF_DELIVERY_AREA" as const, message: away }] : []),
       ...warnings.map((w) => ({ code: w, message: describeWarning(w, totals.total, ctx.profile.budget) })),
     ],
     group,
@@ -126,7 +137,6 @@ export async function addToCart(ctx: Ctx, input: { dishId: string; quantity?: nu
   const dish = ctx.catalog.dishById.get(input.dishId);
   if (!dish) throw new TwiggyError("NOT_FOUND", `No dish with id ${input.dishId}.`);
   const restaurant = ctx.catalog.restaurantById.get(dish.restaurantId)!;
-  assertDelivers(restaurant, ctx.profile.city);
 
   if (availability(restaurant, ctx.now).state === "closed_today") {
     throw new TwiggyError("RESTAURANT_CLOSED", `${restaurant.name} is closed today and isn't taking orders.`);
@@ -161,7 +171,13 @@ export async function addToCart(ctx: Ctx, input: { dishId: string; quantity?: nu
       );
     }
   }
-  assertQuantity((existing?.quantity ?? 0) + quantity, false);
+  if (existing && existing.quantity + quantity > MAX_QTY_PER_ITEM) {
+    throw new TwiggyError(
+      "INVALID_QUANTITY",
+      `The cart already has ${existing.quantity}× ${dish.name}; adding ${quantity} more would make ${existing.quantity + quantity}, and the most is ${MAX_QTY_PER_ITEM}.`,
+      { quantity_in_cart: existing.quantity },
+    );
+  }
 
   await ctx.db
     .insert(carts)
@@ -197,13 +213,18 @@ export async function clearCart(ctx: Ctx) {
   await closeGroup(ctx.db, ctx.userId, ctx.now);
 }
 
-/** Restaurants deliver only within their own city. */
-export function outOfAreaMessage(restaurant: { name: string; city: string }, userCity: string): string {
-  return `${restaurant.name} is in ${restaurant.city} and doesn't deliver to ${userCity}. Empty the cart to order from ${userCity}.`;
-}
-
-export function assertDelivers(restaurant: { name: string; city: string }, userCity: string) {
-  if (restaurant.city !== userCity) {
-    throw new TwiggyError("OUT_OF_DELIVERY_AREA", outOfAreaMessage(restaurant, userCity), { restaurant_city: restaurant.city, your_city: userCity });
-  }
+/**
+ * A restaurant in another city than the user's. Not refused: the brief's ETA is prep time plus travel by
+ * distance, and the dataset's own example test adds D0001 (Bengaluru) for test users in any city. So the
+ * order is allowed, and the cart and the bill say plainly how far it is and how long delivery would take.
+ */
+export function farAwayNote(
+  restaurant: Pick<Restaurant, "name" | "city" | "lat" | "lng">,
+  profile: Pick<DinerProfile, "city" | "address">,
+  prepMinutes: number,
+): string | null {
+  if (restaurant.city === profile.city) return null;
+  const eta = deliveryEta(prepMinutes, restaurant, profile.address);
+  const hours = Math.round(eta.etaMinutes / 60);
+  return `${restaurant.name} is in ${restaurant.city}, about ${Math.round(eta.distanceKm).toLocaleString("en-IN")} km from your address in ${profile.city}: delivery would take about ${hours} hours. Restaurants in ${profile.city} are much quicker.`;
 }

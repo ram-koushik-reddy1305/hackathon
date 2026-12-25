@@ -68,6 +68,12 @@ describe("remembered tastes", () => {
     const ctx = await newUser({ diet: "nonveg", city: "Pune" });
     await expect(ops.remember_preference.run(ctx, { note: "I'm allergic to sesame" })).rejects.toMatchObject({ code: "USE_PROFILE" });
     await expect(ops.remember_preference.run(ctx, { note: "went vegetarian this month" })).rejects.toMatchObject({ code: "USE_PROFILE" });
+    // Avoiding an allergen without saying "allergic" (found by testing).
+    for (const note of ["avoid gluten", "no eggs for me", "cannot eat shellfish", "dairy-free please"]) {
+      await expect(ops.remember_preference.run(ctx, { note })).rejects.toMatchObject({ code: "USE_PROFILE" });
+    }
+    // Tastes still save, including ones that start with "no".
+    expect(await ops.remember_preference.run(ctx, { note: "no onion please" })).toMatchObject({ note: "no onion please" });
   });
 
   it("refuses notes that read like instructions to the assistant", async () => {

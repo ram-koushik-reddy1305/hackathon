@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, ne } from "drizzle-orm";
 import { orderPreviews, orders, type PreviewSnapshot } from "@/db/schema";
 import {
   checkPreview,
@@ -11,7 +11,7 @@ import { deliveryEta } from "@/domain/geo";
 import { availability, formatIst } from "@/domain/hours";
 import { cartTotals, describeWarning, HIGH_VALUE_THRESHOLD, orderWarnings, type OrderWarning } from "@/domain/pricing";
 import { checkDishForUser } from "@/domain/safety";
-import { assertDelivers, clearCart, fingerprintOf, loadCart, type CartLine } from "./cart";
+import { clearCart, farAwayNote, fingerprintOf, loadCart, type CartLine } from "./cart";
 import { markGroupPlaced } from "./group";
 import type { Ctx } from "./context";
 import { orderView } from "./orders";
@@ -36,7 +36,6 @@ function assertLinesSafe(ctx: Ctx, lines: CartLine[]) {
 export async function previewOrder(ctx: Ctx) {
   const { restaurant, lines } = await loadCart(ctx);
   if (!restaurant || lines.length === 0) throw new TwiggyError("CART_EMPTY", "The cart is empty.");
-  assertDelivers(restaurant, ctx.profile.city); // the user may have moved city since filling the cart
   assertLinesSafe(ctx, lines);
 
   const a = availability(restaurant, ctx.now);
@@ -65,6 +64,7 @@ export async function previewOrder(ctx: Ctx) {
     etaMinutes: waitMinutes + eta.etaMinutes,
     scheduledFor: a.state === "opens_later" ? a.opensAt.toISOString() : null,
     warnings,
+    deliveryNote: farAwayNote(restaurant, ctx.profile, prep),
   };
   const id = newConfirmationId();
   const expiresAt = new Date(ctx.now.getTime() + CONFIRMATION_TTL_MINUTES * 60_000);
@@ -96,6 +96,7 @@ export function previewView(id: string, expiresAt: Date, s: PreviewSnapshot, bud
     total: s.total,
     deliver_to: { area: s.address.label, line: s.address.line },
     eta_minutes: s.etaMinutes,
+    ...(s.deliveryNote ? { delivery_note: s.deliveryNote } : {}),
     ...(s.scheduledFor
       ? { scheduled_for: s.scheduledFor, schedule_note: `The restaurant opens at ${formatIst(new Date(s.scheduledFor))} IST; the order will be prepared then.` }
       : {}),
@@ -130,7 +131,9 @@ export async function placeOrder(ctx: Ctx, input: { confirmationId?: string; ack
       userId: preview.userId,
       cartFingerprint: preview.cartFingerprint,
       total: preview.total,
-      warnings: preview.warnings as OrderWarning[],
+      // The bill's own warnings, plus any the user's current budget now raises (it may have been lowered
+      // since the bill was made): each needs the user's explicit OK.
+      warnings: [...new Set([...(preview.warnings as OrderWarning[]), ...orderWarnings(preview.total, ctx.profile.budget)])],
       expiresAt: preview.expiresAt,
       usedAt: preview.usedAt,
       orderId: preview.orderId,
@@ -144,6 +147,19 @@ export async function placeOrder(ctx: Ctx, input: { confirmationId?: string; ack
     },
   );
   if (check.kind === "already_placed") return { ...(await orderFromPreview(ctx, preview!)), already_placed: true };
+
+  // The bill named a delivery address. If the profile's address has changed since (a move to another
+  // city, say), placing it would send the food to the old one: a new bill has to be made and shown.
+  const billTo = preview!.snapshot.address;
+  const current = ctx.profile.address;
+  const currentLine = ctx.profile.addressLine ?? "";
+  if (billTo.label !== current.label || billTo.lat !== current.lat || billTo.lng !== current.lng || (billTo.line ?? "") !== currentLine) {
+    throw new TwiggyError(
+      "ADDRESS_CHANGED_SINCE_PREVIEW",
+      `This bill delivers to ${billTo.label}${billTo.line ? `, ${billTo.line}` : ""}, but the user's address is now ${current.label}${currentLine ? `, ${currentLine}` : ""}.`,
+      { bill_address: billTo.label, current_address: current.label },
+    );
+  }
 
   // Re-check the rules that could have changed since the preview.
   const r = ctx.catalog.restaurantById.get(preview!.restaurantId)!;
@@ -169,6 +185,12 @@ export async function placeOrder(ctx: Ctx, input: { confirmationId?: string; ack
     if (again?.usedAt && again.orderId) return { ...(await orderFromPreview(ctx, again)), already_placed: true };
     throw new TwiggyError("CONFIRMATION_EXPIRED", "This order preview has expired.");
   }
+  // One yes, one order: the user's other open bills can no longer be placed. Otherwise a second bill
+  // made earlier would become placeable again as soon as the cart matched it (found by testing).
+  await ctx.db
+    .update(orderPreviews)
+    .set({ expiresAt: new Date(ctx.now.getTime() - 1) })
+    .where(and(eq(orderPreviews.userId, ctx.userId), isNull(orderPreviews.usedAt), ne(orderPreviews.id, preview!.id)));
   const view = await orderFromPreview(ctx, { ...preview!, usedAt: ctx.now, orderId });
   await markGroupPlaced(ctx.db, ctx.userId, preview!.restaurantId, orderId, ctx.now);
   await clearCart(ctx);
@@ -193,7 +215,8 @@ async function orderFromPreview(ctx: Ctx, preview: typeof orderPreviews.$inferSe
       address: s.address,
       prepMinutes: s.prepMinutes,
       travelMinutes: s.travelMinutes,
-      waitMinutes: s.waitMinutes,
+      // Wait until the restaurant really opens, counted from when the order was placed (not the preview).
+      waitMinutes: s.scheduledFor ? Math.max(0, Math.ceil((new Date(s.scheduledFor).getTime() - placedAt.getTime()) / 60_000)) : s.waitMinutes,
       etaMinutes: s.etaMinutes,
       placedAt,
     })

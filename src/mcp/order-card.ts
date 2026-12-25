@@ -161,7 +161,8 @@ export const ORDER_CARD_HTML = /* html */ `<!doctype html>
     CONFIRMATION_EXPIRED: "That bill expired",
     CONFIRMATION_NOT_FOUND: "No such bill",
     RESTAURANT_CLOSED: "Restaurant closed",
-    OUT_OF_DELIVERY_AREA: "Outside the delivery area"
+    ADDRESS_CHANGED_SINCE_PREVIEW: "Your address changed",
+    ALREADY_ON_BILL: "Already on your bill"
   };
   function refusal(result) {
     var text = (result.content && result.content[0] && result.content[0].text) || "";

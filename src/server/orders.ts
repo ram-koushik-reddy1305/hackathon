@@ -8,10 +8,15 @@ import type { Ctx } from "./context";
 
 type OrderRow = typeof orders.$inferSelect;
 
-function timelineInput(o: OrderRow): TimelineInput {
+/**
+ * Demo speed shortens the kitchen and the ride, not the clock on the wall: an order placed while the
+ * restaurant is closed waits until it really opens (its wait is scaled back up by the speed), then plays
+ * out fast. Otherwise a 6 pm restaurant would "deliver" at 4:30 pm (found by testing).
+ */
+function timelineInput(o: OrderRow, speed: number): TimelineInput {
   return {
     placedAt: o.placedAt,
-    waitMinutes: o.waitMinutes,
+    waitMinutes: o.waitMinutes * speed,
     prepMinutes: o.prepMinutes,
     travelMinutes: o.travelMinutes,
     cancelledAt: o.cancelledAt,
@@ -20,19 +25,27 @@ function timelineInput(o: OrderRow): TimelineInput {
 
 /** An order with its live status, computed by the simulator for this moment. */
 export function orderView(o: OrderRow, catalog: Catalog, now: Date, speed: number) {
-  const input = timelineInput(o);
+  const input = timelineInput(o, speed);
   const status = statusAt(input, now, speed);
   const steps = timelineWithTimes(input, speed);
   const delivered = steps.at(-1)!.at;
+  const restaurantName = catalog.restaurantById.get(o.restaurantId)?.name ?? o.restaurantId;
+  const opensAt = o.waitMinutes > 0 ? new Date(o.placedAt.getTime() + o.waitMinutes * 60_000) : null;
   return {
     order_id: o.id,
     status,
     placed_at: o.placedAt.toISOString(),
-    restaurant: { id: o.restaurantId, name: catalog.restaurantById.get(o.restaurantId)?.name ?? o.restaurantId },
+    restaurant: { id: o.restaurantId, name: restaurantName },
     lines: o.lines.map((l) => ({ dish_id: l.dishId, name: l.name, price: l.price, quantity: l.quantity, line_total: l.lineTotal })),
     total: o.total,
     deliver_to: { area: o.address.label, line: o.address.line },
     eta_minutes: o.etaMinutes,
+    ...(opensAt
+      ? {
+          scheduled_for: opensAt.toISOString(),
+          scheduled_note: `Ordered while ${restaurantName} was closed: the kitchen starts when it opens at ${formatIst(opensAt)} IST.`,
+        }
+      : {}),
     ...(status === "CANCELLED"
       ? { cancelled_at: o.cancelledAt!.toISOString(), cancel_reason: o.cancelReason }
       : {
@@ -73,7 +86,7 @@ export async function listOrders(ctx: Ctx, limit = 10) {
 /** Cancel until the kitchen starts cooking. Cancelling twice is harmless. */
 export async function cancelOrder(ctx: Ctx, orderId: string, reason?: string) {
   const o = await findOrder(ctx, orderId);
-  const status = statusAt(timelineInput(o), ctx.now, ctx.simSpeed);
+  const status = statusAt(timelineInput(o, ctx.simSpeed), ctx.now, ctx.simSpeed);
   if (status === "CANCELLED") return orderView(o, ctx.catalog, ctx.now, ctx.simSpeed);
   if (!canCancel(status)) {
     throw new TwiggyError("CANCEL_NOT_ALLOWED", `The order is already ${status.toLowerCase().replace(/_/g, " ")}.`, { status });

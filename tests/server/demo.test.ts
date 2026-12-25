@@ -4,8 +4,11 @@ import { preferences } from "@/db/schema";
 import { DEMO_LOGIN } from "@/lib/demo";
 import { listPreferences } from "@/server/memory";
 import { getProfile, saveProfile } from "@/server/profiles";
-import { ensureDemoAccount } from "@/server/users";
-import { testDb } from "../helpers";
+import { ensureDemoAccount, resetDemoCartOnSignIn } from "@/server/users";
+import { loadCatalog } from "@/server/catalog";
+import { ops } from "@/server/operations";
+import { requireProfile } from "@/server/profiles";
+import { newUser, NOON_IST, testDb } from "../helpers";
 
 describe("demo account", () => {
   it("is created once, logs in through Better Auth, and gets its profile reset on every deploy", async () => {
@@ -36,5 +39,38 @@ describe("demo account", () => {
     const p = await getProfile(db, user.id);
     expect(p).toMatchObject({ displayName: "Asha", city: "Bengaluru", diet: "veg", allergens: ["peanut"], budget: 600 });
     expect(await listPreferences(db, user.id)).toEqual([]);
+  });
+
+  it("starts every sign-in with an empty cart: the account is shared (found by testing)", async () => {
+    const db = await testDb();
+    setDbForTests(db);
+    await ensureDemoAccount(db);
+    const { POST } = await import("@/app/api/auth/[...all]/route");
+    const signIn = async () => {
+      const res = await POST(
+        new Request("http://localhost:3000/api/auth/sign-in/email", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+          body: JSON.stringify(DEMO_LOGIN),
+        }),
+      );
+      return ((await res.json()) as { user: { id: string } }).user.id;
+    };
+
+    // The first visitor leaves a dosa in the cart...
+    const userId = await signIn();
+    const ctx = { db, catalog: await loadCatalog(db), userId, profile: await requireProfile(db, userId), now: NOON_IST, simSpeed: 1 };
+    await ops.add_to_cart.run(ctx, { dish_id: "D0001", quantity: 1, replace_cart: false });
+    expect((await ops.view_cart.run(ctx)).lines).toHaveLength(1);
+
+    // ...and the next sign-in starts clean.
+    await signIn();
+    expect((await ops.view_cart.run(ctx)).lines).toEqual([]);
+
+    // Nobody else's cart is touched.
+    const other = await newUser({ diet: "veg", city: "Bengaluru" });
+    await ops.add_to_cart.run(other, { dish_id: "D0001", quantity: 1, replace_cart: false });
+    expect(await resetDemoCartOnSignIn(other.db, other.userId)).toBe(false);
+    expect((await ops.view_cart.run(other)).lines).toHaveLength(1);
   });
 });

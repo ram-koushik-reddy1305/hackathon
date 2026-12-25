@@ -25,6 +25,22 @@ function createAuth(db: Awaited<ReturnType<typeof getDb>>) {
     // the database behind an httpOnly cookie.
     emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
     session: { expiresIn: 60 * 60 * 24 * 7 },
+    databaseHooks: {
+      session: {
+        create: {
+          // The shared demo account starts each sign-in with an empty cart (see resetDemoCartOnSignIn).
+          // Never blocks a sign-in: a failure here is logged and ignored.
+          after: async (s) => {
+            try {
+              const { resetDemoCartOnSignIn } = await import("./users");
+              await resetDemoCartOnSignIn(db, s.userId);
+            } catch (e) {
+              console.error("[auth] demo reset failed:", e instanceof Error ? e.message : e);
+            }
+          },
+        },
+      },
+    },
     plugins: [nextCookies()],
   });
 }

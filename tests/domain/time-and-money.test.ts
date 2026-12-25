@@ -3,7 +3,7 @@ import { cartFingerprint, checkPreview, type StoredPreview } from "@/domain/conf
 import { CITY_CENTRES, deliveryEta, haversineKm, travelMinutes } from "@/domain/geo";
 import { availability, istMinuteOfDay, isWithinHours, minutesUntilOpen, parseHours } from "@/domain/hours";
 import { canCancel, statusAt, timeline } from "@/domain/lifecycle";
-import { cartTotals, HIGH_VALUE_THRESHOLD, orderWarnings } from "@/domain/pricing";
+import { cartTotals, describeWarning, HIGH_VALUE_THRESHOLD, orderWarnings } from "@/domain/pricing";
 
 /** 21 Dec 2026 at the given IST time. */
 const ist = (hhmm: string) => new Date(`2026-12-21T${hhmm}:00+05:30`);
@@ -69,6 +69,9 @@ describe("pricing and warnings", () => {
     expect(orderWarnings(HIGH_VALUE_THRESHOLD, 5000)).toEqual([]); // exactly 2,000 is not "above"
     expect(orderWarnings(2150, 5000)).toEqual(["HIGH_VALUE"]);
     expect(orderWarnings(2150, 400)).toEqual(["OVER_BUDGET", "HIGH_VALUE"]);
+    // Written the way the bill shows money (found by testing: "₹6860" next to a ticket saying ₹6,860).
+    expect(describeWarning("HIGH_VALUE", 6860, 500)).toBe("This order (₹6,860) is above ₹2,000, so it needs a second confirmation.");
+    expect(describeWarning("OVER_BUDGET", 1250, 1000)).toBe("This order (₹1,250) is over your usual budget of ₹1,000.");
   });
 });
 

@@ -64,8 +64,11 @@ export const MenuOut = z.object({
 });
 
 const Warning = z.object({ code: z.enum(["OVER_BUDGET", "HIGH_VALUE"]), message: z.string() });
-/** The cart can also say it can't be ordered at all: its restaurant is in another city than the user. */
-const CartWarning = z.object({ code: z.enum(["OVER_BUDGET", "HIGH_VALUE", "OUT_OF_DELIVERY_AREA"]), message: z.string() });
+/**
+ * The cart also says when its restaurant is in another city (far away, slow delivery) and when a dish no
+ * longer fits the profile (preview and place will refuse it until it's removed).
+ */
+const CartWarning = z.object({ code: z.enum(["OVER_BUDGET", "HIGH_VALUE", "OUT_OF_DELIVERY_AREA", "NOT_SAFE_FOR_YOU"]), message: z.string() });
 
 export const CartOut = z.object({
   restaurant: z.object({ id: z.string(), name: z.string(), availability: Availability.nullable() }).nullable(),
@@ -113,6 +116,7 @@ export const PreviewOut = z.object({
   total: z.number(),
   deliver_to: z.object({ area: z.string(), line: z.string() }),
   eta_minutes: z.number(),
+  delivery_note: z.string().optional(),
   scheduled_for: z.string().optional(),
   schedule_note: z.string().optional(),
   warnings: z.array(Warning),
@@ -129,6 +133,8 @@ export const OrderOut = z.object({
   total: z.number(),
   deliver_to: z.object({ area: z.string(), line: z.string() }),
   eta_minutes: z.number(),
+  scheduled_for: z.string().optional().describe("Set when the order was placed while the restaurant was closed: when it opens and the kitchen starts."),
+  scheduled_note: z.string().optional(),
   cancelled_at: z.string().optional(),
   cancel_reason: z.string().nullable().optional(),
   arrives_at: z.string().optional(),
