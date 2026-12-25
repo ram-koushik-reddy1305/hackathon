@@ -1,6 +1,7 @@
-import { and, eq } from "drizzle-orm";
-import { cartItems, carts } from "@/db/schema";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { cartItems, carts, orderPreviews } from "@/db/schema";
 import { effectiveAllergens } from "@/domain/allergens";
+import { cartFingerprint } from "@/domain/confirmation";
 import { TwiggyError } from "@/domain/errors";
 import { deliveryEta } from "@/domain/geo";
 import { availability } from "@/domain/hours";
@@ -39,6 +40,32 @@ export async function loadCart(ctx: Ctx): Promise<{ restaurant: Restaurant | nul
     }
   }
   return { restaurant, lines, group: open ? { code: open.code, link: groupLink(open.code) } : null };
+}
+
+/** The cart's fingerprint, stored with each bill. Everyone's lines count: a friend changing their pick after the preview invalidates it. */
+export function fingerprintOf(restaurantId: string, lines: CartLine[]) {
+  return cartFingerprint(
+    restaurantId,
+    lines.map((l) => ({ dishId: l.owner ? `${l.dish.id}@${l.owner.userId}` : l.dish.id, quantity: l.quantity, price: l.dish.price })),
+  );
+}
+
+/** The newest bill for exactly this cart that is still waiting for the user's yes (unused, not expired), if any. */
+async function pendingBill(ctx: Ctx, restaurantId: string, lines: CartLine[]) {
+  const [bill] = await ctx.db
+    .select({ id: orderPreviews.id, total: orderPreviews.total })
+    .from(orderPreviews)
+    .where(
+      and(
+        eq(orderPreviews.userId, ctx.userId),
+        isNull(orderPreviews.usedAt),
+        gt(orderPreviews.expiresAt, ctx.now),
+        eq(orderPreviews.cartFingerprint, fingerprintOf(restaurantId, lines)),
+      ),
+    )
+    .orderBy(desc(orderPreviews.createdAt))
+    .limit(1);
+  return bill ?? null;
 }
 
 /** The cart as users and agents see it, including what ordering it now would mean. */
@@ -121,6 +148,19 @@ export async function addToCart(ctx: Ctx, input: { dishId: string; quantity?: nu
     await clearCart(ctx);
   }
   const existing = current.restaurant?.id === restaurant.id ? current.lines.find((l) => !l.owner && l.dish.id === dish.id) : undefined;
+  // A dish that's already on the bill the user is looking at: adding it again would quietly make a
+  // bigger bill than the one they're saying yes to. The evals caught agents re-adding the dish
+  // right after the user's "yes" and paying for twice as much (EVALS.md, finding 8).
+  if (existing) {
+    const bill = await pendingBill(ctx, restaurant.id, current.lines);
+    if (bill) {
+      throw new TwiggyError(
+        "ALREADY_ON_BILL",
+        `${dish.name} is already in the cart (${existing.quantity}×), on the bill the user was shown: ₹${bill.total}, confirmation_id ${bill.id}. Nothing was changed.`,
+        { confirmation_id: bill.id, total: bill.total, quantity_in_cart: existing.quantity },
+      );
+    }
+  }
   assertQuantity((existing?.quantity ?? 0) + quantity, false);
 
   await ctx.db

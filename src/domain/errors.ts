@@ -22,6 +22,10 @@ export const ERROR_CODES = {
   INVALID_QUANTITY: { http: 422, hint: "Quantity must be a whole number from 1 to 20 (0 removes the item)." },
   CART_EMPTY: { http: 409, hint: "Add dishes with add_to_cart before previewing an order." },
   CART_RESTAURANT_MISMATCH: { http: 409, hint: "A cart holds dishes from one restaurant. Ask the user before clearing the cart." },
+  ALREADY_ON_BILL: {
+    http: 409,
+    hint: "The cart is kept between turns, so nothing needs adding again. If the user said yes to that bill, call place_order with its confirmation_id. To change how many they want, use update_cart_item, then preview again and show them the new bill.",
+  },
 
   CONFIRMATION_REQUIRED: { http: 428, hint: "Call preview_order, show the preview to the user, and wait for an explicit yes." },
   CONFIRMATION_NOT_FOUND: { http: 404, hint: "Call preview_order again and show the new preview to the user." },

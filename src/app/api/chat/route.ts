@@ -39,6 +39,7 @@ export async function POST(req: Request) {
     const started = Date.now();
     const agent = createGenieAgent({
       model,
+      startedAt: started,
       mcpTools: (await client.tools()) as ToolSet,
       context: {
         name: ctx.profile.displayName,

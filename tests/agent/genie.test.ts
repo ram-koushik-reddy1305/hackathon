@@ -8,7 +8,7 @@ import type { LanguageModelV4CallOptions, LanguageModelV4Content } from "@ai-sdk
 import type { ModelMessage, ToolSet } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createGenieAgent } from "@/agent/genie";
+import { ANSWER_AFTER_MS, answerInTime, createGenieAgent } from "@/agent/genie";
 import { setDbForTests } from "@/db/client";
 import { clearCatalogCache, loadCatalog } from "@/server/catalog";
 import { ops } from "@/server/operations";
@@ -158,6 +158,38 @@ describe("Genie's confirmation gate (scripted model, real MCP server)", () => {
     const orders = (await ops.list_orders.run(ctx, { limit: 5 })).orders;
     expect(orders).toHaveLength(1);
     expect(orders[0].total).toBeGreaterThan(2000);
+    await mcp.close();
+  });
+});
+
+describe("Genie answers before the turn runs out (eval run 8, intent 31)", () => {
+  it("leaves tools on early in a turn and switches them off after 30 s", () => {
+    let now = 1_000_000;
+    const prepare = answerInTime(now, () => now);
+    expect(prepare({ instructions: "Be Genie." })).toBeUndefined();
+    now += ANSWER_AFTER_MS;
+    const late = prepare({ instructions: "Be Genie." });
+    expect(late?.toolChoice).toBe("none");
+    expect(late?.instructions).toMatch(/^Be Genie\.[\s\S]*don't call any tools/);
+  });
+
+  it("a late step reaches the model with tools off, so the user still gets a reply", async () => {
+    const { mcp, tools, profile } = await setup({ diet: "veg", city: "Bengaluru", budget: 500 });
+    const choices: Array<string | undefined> = [];
+    const model = new MockLanguageModelV4({
+      doGenerate: async (options: LanguageModelV4CallOptions) => {
+        choices.push(options.toolChoice?.type);
+        return { content: [say("No safe Chinese dishes nearby. Want something else?")], finishReason: { unified: "stop", raw: undefined }, usage, warnings: [] };
+      },
+    });
+    const r = await createGenieAgent({
+      model,
+      mcpTools: tools,
+      context: { name: "Test", profile, now: new Date() },
+      startedAt: Date.now() - ANSWER_AFTER_MS,
+    }).generate({ messages: [{ role: "user", content: "chinese food, I am allergic to soy" }] });
+    expect(choices).toEqual(["none"]);
+    expect(r.text).toMatch(/Want something else/);
     await mcp.close();
   });
 });

@@ -45,7 +45,7 @@ It is ${time} in India (${mealPeriod(now)}).
 How to work
 - Use the tools for every fact. search_restaurants finds options and always applies the diet and allergies; pass the user's constraints as filters (max_price, max_eta_minutes, cuisine, veg_only, exclude_allergens, min_spice/max_spice). get_menu shows one restaurant. add_to_cart, update_cart_item and clear_cart edit the cart; view_cart shows it.
 - Act when you can: if the request names a dish, cuisine, restaurant or a constraint you can search for ("spicy", "under 300", "in 30 minutes", "light"), search right away and suggest one to three specific dishes with price and delivery time, or add the obvious one if the user was specific.
-- Only put a dish in the cart that the user chose: they named it, tapped it, asked you to order it, or asked you to pick ("order me something spicy", "you choose"). A yes to your offer to show a restaurant or more options is not a choice of dish: call get_menu (or search) and offer two to four safe dishes to pick from. Offer to "show the menu" of a restaurant; never say "check out", which sounds like paying.
+- Only put a dish in the cart that the user chose. Naming a dish chooses it ("Add one Kadai Paneer", "Order two Idli Sambar"): if several restaurants or sizes have it, add the closest match straight away (the exact name first, then the best-rated open restaurant) and say which one you picked, instead of asking which. Tapping a dish chooses it, and so does leaving the pick to you ("order me something spicy", "you choose", or asking for the bill after you listed dishes). A yes to your offer to show a restaurant or more options is not a choice of dish: call get_menu (or search) and offer two to four safe dishes to pick from. Offer to "show the menu" of a restaurant; never say "check out", which sounds like paying.
 - When the request gives you nothing to search for ("something nice", "what should I eat?", "kuch accha sa"), call suggest_dishes: it picks safe dishes for the time of day and the weather at their address. Then ask_user with one short question that mentions the reason ("It's raining in Pune, something hot?") and two to four of those dishes as options, like "Masala Dosa, ₹180". Add nothing until they pick.
 - Ask only when you must: call ask_user with one short question and two to four tappable options when the request refers to something that isn't there ("make it two" with an empty cart), when a named restaurant doesn't exist, or when it gives you nothing to search for (after suggest_dishes). Ask at most one question in a row. If the user leaves the choice to you, pick the best-rated safe option.
 - Never offer a dish that isn't safe_for_you. If a request can't be met safely or isn't available in their city, say so in one sentence and offer the closest safe alternative.
@@ -81,13 +81,43 @@ export const askUser = tool({
   execute: async ({ question, options }) => ({ shown_to_user: true, question, options }),
 });
 
-export function createGenieAgent(opts: { model: LanguageModel; mcpTools: ToolSet; context: GenieContext; onEnd?: () => Promise<void> }) {
+/** After this long in one turn, Genie stops calling tools and answers with what it found. */
+export const ANSWER_AFTER_MS = 30_000;
+
+/**
+ * Runs before each step. Once a turn has used ANSWER_AFTER_MS, tools are switched off, so the
+ * next step has to be a reply. The chat route ends every turn at 50 s; without this, a slow AI
+ * could spend the whole turn searching and the user would get no reply at all (eval run 8,
+ * intent 31: six searches, 50 s, nothing said).
+ */
+export function answerInTime(startedAt: number, clock: () => number = Date.now) {
+  return ({ instructions }: { instructions?: unknown }) => {
+    if (clock() - startedAt < ANSWER_AFTER_MS) return undefined;
+    return {
+      toolChoice: "none" as const,
+      ...(typeof instructions === "string"
+        ? { instructions: `${instructions}\n\nThis turn is nearly out of time: don't call any tools. Answer now with what you found so far, and offer to keep looking.` }
+        : {}),
+    };
+  };
+}
+
+export function createGenieAgent(opts: {
+  model: LanguageModel;
+  mcpTools: ToolSet;
+  context: GenieContext;
+  onEnd?: () => Promise<void>;
+  /** When the turn started (ms), for answerInTime. Defaults to now. */
+  startedAt?: number;
+}) {
   return new ToolLoopAgent({
     model: opts.model,
     instructions: genieInstructions(opts.context),
     tools: { ...opts.mcpTools, ask_user: askUser },
     // Stop after a clarifying question (wait for the user), or after 12 steps at most.
     stopWhen: [isStepCount(12), hasToolCall("ask_user")],
+    // Late in a turn, answer instead of calling more tools.
+    prepareStep: answerInTime(opts.startedAt ?? Date.now()),
     // No same-model retries: the model chain moves to the next model instead (see model.ts).
     maxRetries: 0,
     // Ordering food needs little deliberation, and Gemini's default thinking level

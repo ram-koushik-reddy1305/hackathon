@@ -41,6 +41,7 @@ const GUARDRAIL_CODES = new Set([
   "RECONFIRM_REQUIRED",
   "CANCEL_NOT_ALLOWED",
   "CART_RESTAURANT_MISMATCH",
+  "ALREADY_ON_BILL",
 ]);
 
 /** MCP tool results arrive as { content, structuredContent, isError }. */

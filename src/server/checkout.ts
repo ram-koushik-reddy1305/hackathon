@@ -1,7 +1,6 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { orderPreviews, orders, type PreviewSnapshot } from "@/db/schema";
 import {
-  cartFingerprint,
   checkPreview,
   CONFIRMATION_TTL_MINUTES,
   newConfirmationId,
@@ -12,19 +11,11 @@ import { deliveryEta } from "@/domain/geo";
 import { availability, formatIst } from "@/domain/hours";
 import { cartTotals, describeWarning, HIGH_VALUE_THRESHOLD, orderWarnings, type OrderWarning } from "@/domain/pricing";
 import { checkDishForUser } from "@/domain/safety";
-import { assertDelivers, clearCart, loadCart, type CartLine } from "./cart";
+import { assertDelivers, clearCart, fingerprintOf, loadCart, type CartLine } from "./cart";
 import { markGroupPlaced } from "./group";
 import type { Ctx } from "./context";
 import { orderView } from "./orders";
 import { reconfirmCode } from "./tokens";
-
-/** Everyone's lines count: a friend changing their pick after the preview invalidates it. */
-function fingerprintOf(restaurantId: string, lines: CartLine[]) {
-  return cartFingerprint(
-    restaurantId,
-    lines.map((l) => ({ dishId: l.owner ? `${l.dish.id}@${l.owner.userId}` : l.dish.id, quantity: l.quantity, price: l.dish.price })),
-  );
-}
 
 /**
  * Re-check every line at checkout: a profile may have changed since the dish

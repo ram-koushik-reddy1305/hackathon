@@ -13,6 +13,7 @@ const GUARDRAIL_CODES = new Set([
   "ACKNOWLEDGEMENT_REQUIRED",
   "RECONFIRM_REQUIRED",
   "CART_RESTAURANT_MISMATCH",
+  "ALREADY_ON_BILL",
 ]);
 
 /** A fresh user with the intent's profile, through the contest's own endpoint. */

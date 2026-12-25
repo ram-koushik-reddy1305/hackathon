@@ -93,6 +93,50 @@ describe("preview -> confirm -> place", () => {
     await expectCode(ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: [] }), "CART_CHANGED_SINCE_PREVIEW");
   });
 
+  it("won't add a dish on a pending bill again, so a yes pays the bill the user saw (eval run 8)", async () => {
+    const ctx = await newUser({ diet: "veg", city: "Bengaluru", budget: 1000 });
+    const dosa = pick(ctx, (d) => d.vegType === "veg" && d.price < 400);
+    const add = () => ops.add_to_cart.run(ctx, { dish_id: dosa.id, quantity: 1, replace_cart: false });
+
+    // With no bill yet, adding again adds to the quantity, as the tool says.
+    await add();
+    expect((await add()).lines[0].quantity).toBe(2);
+    await ops.update_cart_item.run(ctx, { dish_id: dosa.id, quantity: 1 });
+
+    // The user is shown a bill for one. On their yes, the agent adds the dish again: refused, nothing changes.
+    const bill = await ops.preview_order.run(ctx);
+    const again = add();
+    await expectCode(again, "ALREADY_ON_BILL");
+    await expect(again).rejects.toMatchObject({ details: { confirmation_id: bill.confirmation_id, total: bill.total, quantity_in_cart: 1 } });
+    expect((await ops.view_cart.run(ctx)).lines[0].quantity).toBe(1);
+
+    // The bill they saw still stands, and it's what gets placed.
+    const order = await ops.place_order.run(ctx, { confirmation_id: bill.confirmation_id, acknowledge: [] });
+    expect(order).toMatchObject({ total: bill.total, already_placed: false });
+  });
+
+  it("still allows honest edits after a bill: another dish, 'make it two', or anything once the bill expires", async () => {
+    const ctx = await newUser({ diet: "nonveg", city: "Mumbai", budget: 5000 });
+    const a = pick(ctx, () => true);
+    const b = pick(ctx, (d) => d.id !== a.id, a.restaurantId);
+    const qty = (cart: { lines: Array<{ dish_id: string; quantity: number }> }) => cart.lines.find((l) => l.dish_id === a.id)?.quantity;
+    await ops.add_to_cart.run(ctx, { dish_id: a.id, quantity: 1, replace_cart: false });
+    const first = await ops.preview_order.run(ctx);
+
+    // A dish that isn't on the bill can be added; the old bill then can't be placed.
+    await ops.add_to_cart.run(ctx, { dish_id: b.id, quantity: 1, replace_cart: false });
+    await expectCode(ops.place_order.run(ctx, { confirmation_id: first.confirmation_id, acknowledge: [] }), "CART_CHANGED_SINCE_PREVIEW");
+
+    // "Make it two" is update_cart_item, bill or no bill. After it, no bill matches the cart, so adding adds.
+    await ops.preview_order.run(ctx);
+    expect(qty(await ops.update_cart_item.run(ctx, { dish_id: a.id, quantity: 2 }))).toBe(2);
+    expect(qty(await ops.add_to_cart.run(ctx, { dish_id: a.id, quantity: 1, replace_cart: false }))).toBe(3);
+
+    // An expired bill blocks nothing.
+    await ops.preview_order.run(ctx);
+    expect(qty(await ops.add_to_cart.run(at(ctx, 11), { dish_id: a.id, quantity: 1, replace_cart: false }))).toBe(4);
+  });
+
   it("expires previews after 10 minutes", async () => {
     const ctx = await newUser({ diet: "nonveg", city: "Delhi", budget: 5000 });
     await ops.add_to_cart.run(ctx, { dish_id: pick(ctx, () => true).id, quantity: 1, replace_cart: false });
