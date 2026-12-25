@@ -201,6 +201,8 @@ function slim(r: Result) {
     id: r.job.id,
     kind: r.job.kind,
     title: r.job.title,
+    city: r.job.city,
+    should: r.job.should,
     trial: r.transcript.trial,
     success: r.grade.success,
     failure: r.grade.failure,
