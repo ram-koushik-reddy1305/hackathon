@@ -9,6 +9,7 @@ import { STATUS_LABEL, rupees } from "@/lib/format";
 import { forgetConversation, readSavedConversation, saveConversation } from "@/lib/genie-storage";
 import { conversationFor, isRestored, restoreOnce, settledMessages } from "./conversation";
 import { useLiveOrder } from "../use-live-order";
+import { TraceLine } from "./trace";
 import { gist, spokenOptions, stopSpeaking, useCanListen, useCanSpeak, useSpokenReplies, useVoiceInput } from "./use-voice";
 import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, OrderProgress, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
 import { GroupShare } from "./group-share";
@@ -402,6 +403,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                       <BillActions preview={derived.previews.get(derived.lastPreviewId)!} onConfirm={send} onChange={askChange} />
                     )}
                     {i === lastIndex && busy && <Typing />}
+                    <TraceLine metadata={m.metadata} live={i === lastIndex && busy} />
                   </li>
                 ),
               )}

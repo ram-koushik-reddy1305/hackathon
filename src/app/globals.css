@@ -2,22 +2,26 @@
 
 /*
  * Twiggy design tokens.
- * The look borrows from a restaurant kitchen: a steel counter (page), thermal
- * KOT tickets (paper, Courier Prime), curry-leaf green for the brand, chili for
+ * The look borrows from an Indian kitchen and its shop front: a deep curry-leaf
+ * awning (header and hero), saffron trim for what to press, a pale leaf-green
+ * counter (page), thermal KOT tickets (paper, Courier Prime), chili for
  * refusals, and violet rubber-stamp ink for the one moment that matters:
  * an order the user confirmed.
  */
 @theme {
-  --color-leaf: #1e4d2b;
-  --color-leaf-deep: #153a20;
-  --color-leaf-tint: #e6efe7;
-  --color-sprout: #3f8f3a;
+  --color-leaf: #12613a;
+  --color-leaf-deep: #0b4528;
+  --color-leaf-tint: #e1f0e6;
+  --color-sprout: #2b9a55;
+  --color-saffron: #f2a516;
+  --color-saffron-deep: #dc910a;
+  --color-saffron-tint: #fff2d4;
   --color-chili: #c62f2f;
   --color-chili-tint: #fbeaea;
   --color-turmeric: #9a6207;
   --color-turmeric-tint: #fdf3df;
-  --color-steel: #dfe4e0;
-  --color-counter: #f3f5f3;
+  --color-steel: #d4e0d7;
+  --color-counter: #eef4ef;
   --color-paper: #ffffff;
   --color-ink: #1a211c;
   --color-muted: #59645c;
@@ -61,6 +65,24 @@
 }
 
 @layer components {
+  /* The shop front: deep curry-leaf green with faint leaf veins and a soft light, for the
+     header and the home page's opening. Focus rings switch to saffron to stay visible. */
+  .awning {
+    background-color: var(--color-leaf-deep);
+    color: var(--color-paper);
+  }
+  .awning-veins {
+    background-color: var(--color-leaf-deep);
+    background-image:
+      radial-gradient(60rem 30rem at 85% -10%, rgb(255 255 255 / 0.09), transparent 60%),
+      repeating-linear-gradient(125deg, rgb(255 255 255 / 0.035) 0 1.5px, transparent 1.5px 26px);
+    color: var(--color-paper);
+  }
+  .awning :focus-visible,
+  .awning-veins :focus-visible {
+    outline-color: var(--color-saffron);
+  }
+
   /* A thermal ticket: torn zigzag edges top and bottom. The mask clips any
      box-shadow, so the shadow lives on .ticket-shadow around it. */
   .ticket {

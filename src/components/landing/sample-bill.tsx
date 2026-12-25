@@ -37,14 +37,14 @@ export function SampleBill() {
         )}
       </Ticket>
       <figcaption className="flex items-center justify-between gap-3">
-        <span className="text-[0.95rem] text-muted">{placed ? "That yes is the only way an order goes through." : "Nothing is ordered until you say so."}</span>
+        <span className="text-[0.95rem] text-paper/75">{placed ? "That yes is the only way an order goes through." : "Nothing is ordered until you say so."}</span>
         <button
           type="button"
           onClick={() => setPlaced((p) => !p)}
           className={
             placed
-              ? "h-10 shrink-0 rounded-md border border-ink/20 bg-paper px-4 font-medium hover:border-ink/40"
-              : "h-10 shrink-0 rounded-md bg-leaf px-4 font-semibold text-paper hover:bg-leaf-deep"
+              ? "h-10 shrink-0 rounded-md border border-paper/40 px-4 font-medium text-paper hover:bg-paper/10"
+              : "h-10 shrink-0 rounded-md bg-saffron px-4 font-semibold text-ink hover:bg-saffron-deep"
           }
         >
           {placed ? "Reset" : "Say yes"}

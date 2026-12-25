@@ -53,33 +53,35 @@ export default function Home() {
   const mcpUrl = `${siteUrl()}/mcp`;
   return (
     <main className="flex-1">
-      <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-12 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-20 lg:pb-24">
-        <div>
-          <h1 className="text-[clamp(2.5rem,6vw,4.25rem)] leading-[1.02] font-bold tracking-[-0.02em]">
-            Your assistant fills the cart. You say yes.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg text-muted">
-            Twiggy is food delivery across six Indian cities, built for AI assistants. Genie, our own agent, or Claude,
-            Cursor and any other MCP client can search menus and fill your cart. The server checks every dish against your
-            diet and allergies, and nothing is ordered until you confirm the bill.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/genie" className="inline-flex h-12 items-center rounded-md bg-leaf px-6 text-lg font-semibold text-paper hover:bg-leaf-deep">
-              Order with Genie
-            </Link>
-            <Link href="/connect" className="inline-flex h-12 items-center rounded-md border border-ink/25 bg-paper px-6 text-lg font-medium hover:border-ink/50">
-              Connect your assistant
-            </Link>
+      <section className="awning-veins">
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-12 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-20 lg:pb-24">
+          <div>
+            <h1 className="text-[clamp(2.5rem,6vw,4.25rem)] leading-[1.02] font-bold tracking-[-0.02em]">
+              Your assistant fills the cart. You say yes.
+            </h1>
+            <p className="mt-6 max-w-xl text-lg text-paper/80">
+              Twiggy is food delivery across six Indian cities, built for AI assistants. Genie, our own agent, or Claude,
+              Cursor and any other MCP client can search menus and fill your cart. The server checks every dish against your
+              diet and allergies, and nothing is ordered until you confirm the bill.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/genie" className="inline-flex h-12 items-center rounded-md bg-saffron px-6 text-lg font-semibold text-ink hover:bg-saffron-deep">
+                Order with Genie
+              </Link>
+              <Link href="/connect" className="inline-flex h-12 items-center rounded-md border border-paper/40 px-6 text-lg font-medium text-paper hover:bg-paper/10">
+                Connect your assistant
+              </Link>
+            </div>
+            <p className="mt-4 text-[0.95rem] text-paper/70">
+              No account needed to look around: the{" "}
+              <Link href="/login" className="font-medium text-paper underline underline-offset-2 hover:text-saffron">
+                login page
+              </Link>{" "}
+              has a demo account and guest access.
+            </p>
           </div>
-          <p className="mt-4 text-[0.95rem] text-muted">
-            No account needed to look around: the{" "}
-            <Link href="/login" className="font-medium text-leaf underline-offset-2 hover:underline">
-              login page
-            </Link>{" "}
-            has a demo account and guest access.
-          </p>
+          <SampleBill />
         </div>
-        <SampleBill />
       </section>
 
       <section aria-labelledby="how-h" className="border-y border-steel bg-paper">
@@ -151,7 +153,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-labelledby="connect-h" className="bg-leaf text-paper">
+      <section aria-labelledby="connect-h" className="awning-veins">
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:py-20">
           <div>
             <h2 id="connect-h" className="text-2xl font-bold sm:text-3xl">
@@ -161,14 +163,11 @@ export default function Home() {
               Add Twiggy as an app in Claude or ChatGPT and log in, or give Cursor, VS Code and any other MCP client the server
               URL and a token.
             </p>
-            <Link
-              href="/connect"
-              className="mt-6 inline-flex h-11 items-center rounded-md bg-paper px-5 font-semibold text-leaf hover:bg-leaf-tint"
-            >
+            <Link href="/connect" className="mt-6 inline-flex h-11 items-center rounded-md bg-saffron px-5 font-semibold text-ink hover:bg-saffron-deep">
               Connect an assistant
             </Link>
           </div>
-          <pre className="overflow-x-auto rounded-lg bg-leaf-deep p-5 text-sm leading-relaxed text-paper/90 ring-1 ring-paper/15">
+          <pre className="overflow-x-auto rounded-lg bg-ink/40 p-5 text-sm leading-relaxed text-paper/90 ring-1 ring-paper/15">
             {JSON.stringify({ mcpServers: { twiggy: { url: mcpUrl, headers: { Authorization: "Bearer twg_\u2026" } } } }, null, 2)}
           </pre>
         </div>

@@ -61,7 +61,7 @@ export function outcomeOf(part: ToolPartLike): McpOutcome | null {
 /* One row per tool call: the visible trace                            */
 /* ------------------------------------------------------------------ */
 
-const TOOL_TITLES: Record<string, string> = {
+export const TOOL_TITLES: Record<string, string> = {
   search_restaurants: "Searched restaurants",
   get_menu: "Opened a menu",
   add_to_cart: "Added to cart",

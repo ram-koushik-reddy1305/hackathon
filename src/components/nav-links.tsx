@@ -22,7 +22,7 @@ function Links({ active }: { active: string | null }) {
             aria-current={on ? "page" : undefined}
             className={cx(
               "rounded-md px-2.5 py-1.5 font-medium transition-colors sm:px-3",
-              on ? "bg-leaf-tint text-leaf" : "text-muted hover:bg-counter hover:text-ink",
+              on ? "bg-paper/15 text-paper shadow-[inset_0_-2px_0_var(--color-saffron)]" : "text-paper/75 hover:bg-paper/10 hover:text-paper",
             )}
           >
             {l.long ? (

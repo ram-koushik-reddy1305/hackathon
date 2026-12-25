@@ -17,6 +17,7 @@ import path from "node:path";
 import { runForeign } from "./drivers/foreign";
 import { runGenie } from "./drivers/genie";
 import { grade, type Grade } from "./grade";
+import { costUsd } from "../src/agent/prices";
 import { setPace } from "./pace";
 import { fromHinglish } from "../src/domain/hinglish";
 import { describeOutcome, loadIntents, planFor, type Plan } from "./plan";
@@ -24,13 +25,6 @@ import { SCENARIOS, scenarioConversation, type Scenario } from "./scenarios";
 import type { Conversation, Mode, Transcript } from "./transcript";
 import { nextMove } from "./user";
 
-/** List prices in USD per 1M tokens (Gemini API, checked 23 Dec 2026). Genie runs on the free tier, so the real cost is zero. */
-const PRICES: Record<string, { input: number; output: number }> = {
-  "gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },
-  "gemini-3.1-flash-lite-preview": { input: 0.25, output: 1.5 },
-  "gemini-3-flash-preview": { input: 0.5, output: 3 },
-  "gemini-3.6-flash": { input: 0.75, output: 3.75 }, // introductory price through 31 Dec 2026
-};
 
 /** One thing to run: a sample intent or a scenario, with how to talk and how to grade. */
 interface Job {
@@ -108,8 +102,8 @@ async function pool<T, R>(items: T[], size: number, work: (item: T) => Promise<R
 function costOf(t: Transcript): number | null {
   let cost = 0;
   for (const turn of t.turns) {
-    const price = turn.model ? PRICES[turn.model] : undefined;
-    if (price) cost += (turn.tokensIn * price.input + turn.tokensOut * price.output) / 1e6;
+    const c = costUsd(turn.model, turn.tokensIn, turn.tokensOut);
+    if (c != null) cost += c;
     else if (turn.tokensIn || turn.tokensOut) return null;
   }
   return cost;
