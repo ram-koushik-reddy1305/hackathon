@@ -35,7 +35,7 @@ export function TicketSteps({ status, timeline }: { status: string; timeline: Ar
         const isCurrent = s.status === current && status !== "DELIVERED";
         return (
           <li key={s.status} className={cx("grid grid-cols-[1rem_1fr_auto] items-baseline gap-2", !s.done && "opacity-45")}>
-            <span aria-hidden className={cx(isCurrent && "text-leaf")}>
+            <span aria-hidden className={cx(isCurrent && "text-brand")}>
               {s.done ? (isCurrent ? "◉" : "●") : "○"}
             </span>
             <span className={cx(isCurrent && "font-bold")}>{STATUS_LABEL[s.status] ?? s.status}</span>

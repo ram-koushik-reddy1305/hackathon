@@ -95,7 +95,7 @@ export function GroupPicker({ initial }: { initial: GroupView }) {
               ? "Friends add their dishes on this page. They appear in your cart in Genie, where you review the bill and place the order."
               : "Start a new one from your cart in Genie."}
         </p>
-        <Link href={placed ? "/orders" : "/genie"} className="mt-6 inline-block rounded-md bg-leaf px-5 py-2.5 font-semibold text-paper hover:bg-leaf-deep">
+        <Link href={placed ? "/orders" : "/genie"} className="mt-6 inline-block rounded-md bg-brand px-5 py-2.5 font-semibold text-paper hover:bg-brand-deep">
           {placed ? "See my orders" : "Open Genie"}
         </Link>
       </div>
@@ -111,7 +111,7 @@ export function GroupPicker({ initial }: { initial: GroupView }) {
             ? `Nothing from this link was ordered. Ask ${host} for a new link if you still want to order together.`
             : `Links work for three hours. Ask ${host} for a new one if you still want to order together.`}
         </p>
-        <Link href="/genie" className="mt-6 inline-block rounded-md bg-leaf px-5 py-2.5 font-semibold text-paper hover:bg-leaf-deep">
+        <Link href="/genie" className="mt-6 inline-block rounded-md bg-brand px-5 py-2.5 font-semibold text-paper hover:bg-brand-deep">
           Order for myself
         </Link>
       </div>
@@ -132,7 +132,7 @@ export function GroupPicker({ initial }: { initial: GroupView }) {
               {g.mine.length ? "What you picked is in it, listed on the ticket. " : "Nothing you picked was in it. "}
               Delivery and payment are on {host}, and only {host} can cancel it.
             </p>
-            <Link href="/genie" className="mt-6 inline-block font-semibold text-leaf hover:underline">
+            <Link href="/genie" className="mt-6 inline-block font-semibold text-brand hover:underline">
               Order something for yourself
             </Link>
           </>
@@ -160,7 +160,7 @@ export function GroupPicker({ initial }: { initial: GroupView }) {
                       </p>
                     </div>
                     {n === 0 ? (
-                      <button type="button" disabled={pending} onClick={() => set(d.id, 1)} className="rounded-md border border-leaf px-3 py-1.5 text-sm font-semibold text-leaf hover:bg-leaf hover:text-paper">
+                      <button type="button" disabled={pending} onClick={() => set(d.id, 1)} className="rounded-md border border-brand px-3 py-1.5 text-sm font-semibold text-brand hover:bg-brand hover:text-paper">
                         Add
                       </button>
                     ) : (

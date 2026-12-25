@@ -16,12 +16,12 @@ export function ProfileStrip({ profile }: { profile: ProfileView }) {
         <p className="text-[0.95rem]">
           Delivering to <span className="font-semibold">{profile.deliver_to.area}</span>, {profile.city}
         </p>
-        <Link href="/profile" className="shrink-0 text-sm font-medium text-leaf hover:underline">
+        <Link href="/profile" className="shrink-0 text-sm font-medium text-brand hover:underline">
           Edit
         </Link>
       </div>
       <ul className="flex flex-wrap gap-1.5 text-sm">
-        <li className="rounded-full bg-leaf-tint px-2.5 py-0.5 text-leaf">{DIET_LABEL[profile.diet as Diet]}</li>
+        <li className="rounded-full bg-brand-tint px-2.5 py-0.5 text-brand">{DIET_LABEL[profile.diet as Diet]}</li>
         {avoid.map((a) => (
           <li key={a} className="rounded-full bg-chili-tint px-2.5 py-0.5 text-chili">
             No {a.toLowerCase()}

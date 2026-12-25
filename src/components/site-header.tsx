@@ -7,7 +7,7 @@ import { SignOutButton } from "./sign-out-button";
 
 export function SiteHeader() {
   return (
-    <header className="awning sticky top-0 z-30 border-b-2 border-saffron">
+    <header className="awning sticky top-0 z-30 border-b-2 border-marigold">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
         <Link href="/" className="text-xl" aria-label="Twiggy home">
           <Wordmark onDark />
@@ -33,7 +33,7 @@ async function Account() {
         <Link href="/login" className="rounded-md px-3 py-1.5 text-[0.95rem] font-medium text-paper hover:bg-paper/10">
           Log in
         </Link>
-        <Link href="/signup" className="hidden rounded-md bg-saffron px-3 py-1.5 text-[0.95rem] font-semibold text-ink hover:bg-saffron-deep sm:inline-block">
+        <Link href="/signup" className="hidden rounded-md bg-marigold px-3 py-1.5 text-[0.95rem] font-semibold text-ink hover:bg-marigold-deep sm:inline-block">
           Sign up
         </Link>
       </div>

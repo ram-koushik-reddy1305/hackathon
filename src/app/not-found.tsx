@@ -12,7 +12,7 @@ export default function NotFound() {
         <h1 className="text-3xl font-bold sm:text-4xl">That page isn&rsquo;t on the menu</h1>
         <p className="mt-3 text-lg text-muted">The link may be old or mistyped, or it points to an order that belongs to another account.</p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <Link href="/genie" className="inline-flex h-11 items-center rounded-md bg-leaf px-5 font-semibold text-paper hover:bg-leaf-deep">
+          <Link href="/genie" className="inline-flex h-11 items-center rounded-md bg-brand px-5 font-semibold text-paper hover:bg-brand-deep">
             Order with Genie
           </Link>
           <Link href="/" className="inline-flex h-11 items-center rounded-md border border-ink/25 bg-paper px-5 font-medium hover:border-ink/50">

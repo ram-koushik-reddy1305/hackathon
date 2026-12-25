@@ -15,8 +15,8 @@ export function Sprig({ className }: { className?: string }) {
 /** On small screens only the sprig shows; the name stays available to screen readers. `onDark` is for the green awning. */
 export function Wordmark({ className, onDark = false }: { className?: string; onDark?: boolean }) {
   return (
-    <span className={cx("inline-flex items-center gap-1.5 font-bold", onDark ? "text-paper" : "text-leaf", className)}>
-      <Sprig className={cx("size-[1.3em] sm:size-[1.15em]", onDark && "text-saffron")} />
+    <span className={cx("inline-flex items-center gap-1.5 font-bold", onDark ? "text-paper" : "text-brand", className)}>
+      <Sprig className={cx("size-[1.3em] sm:size-[1.15em]", onDark && "text-marigold")} />
       <span className="sr-only tracking-[-0.01em] sm:not-sr-only">Twiggy</span>
     </span>
   );

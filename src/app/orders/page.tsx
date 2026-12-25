@@ -33,7 +33,7 @@ async function OrderList() {
       <div className="mt-8 max-w-xl rounded-lg border border-dashed border-ink/25 p-6">
         <p className="font-semibold">No orders yet</p>
         <p className="mt-1 text-muted">Ask Genie for something to eat. Your orders will show up here with live tracking.</p>
-        <Link href="/genie" className="mt-4 inline-block rounded-md bg-leaf px-4 py-2 font-semibold text-paper hover:bg-leaf-deep">
+        <Link href="/genie" className="mt-4 inline-block rounded-md bg-brand px-4 py-2 font-semibold text-paper hover:bg-brand-deep">
           Order with Genie
         </Link>
       </div>
@@ -57,7 +57,7 @@ async function OrderList() {
                 <span
                   className={cx(
                     "rounded-full px-2.5 py-0.5 text-sm",
-                    live ? "bg-leaf-tint text-leaf" : o.status === "CANCELLED" ? "bg-chili-tint text-chili" : "bg-counter text-muted",
+                    live ? "bg-brand-tint text-brand" : o.status === "CANCELLED" ? "bg-chili-tint text-chili" : "bg-counter text-muted",
                   )}
                 >
                   {STATUS_LABEL[o.status]}

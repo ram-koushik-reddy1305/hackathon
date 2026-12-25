@@ -84,7 +84,7 @@ export function MemoryPanel({ initial }: { initial: Remembered }) {
           maxLength={200}
           required
           placeholder="likes it extra spicy"
-          className="h-10 min-w-0 flex-1 rounded-md border border-ink/20 bg-paper px-3 text-[0.95rem] focus-visible:border-leaf"
+          className="h-10 min-w-0 flex-1 rounded-md border border-ink/20 bg-paper px-3 text-[0.95rem] focus-visible:border-brand"
         />
         <button type="submit" disabled={pending} className="h-10 shrink-0 rounded-md border border-ink/20 bg-paper px-3 text-[0.95rem] font-medium hover:border-ink/40 disabled:opacity-50">
           Remember

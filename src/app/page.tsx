@@ -53,7 +53,7 @@ export default function Home() {
   const mcpUrl = `${siteUrl()}/mcp`;
   return (
     <main className="flex-1">
-      <section className="awning-veins">
+      <section className="awning-pattern">
         <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-12 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-20 lg:pb-24">
           <div>
             <h1 className="text-[clamp(2.5rem,6vw,4.25rem)] leading-[1.02] font-bold tracking-[-0.02em]">
@@ -65,7 +65,7 @@ export default function Home() {
               diet and allergies, and nothing is ordered until you confirm the bill.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/genie" className="inline-flex h-12 items-center rounded-md bg-saffron px-6 text-lg font-semibold text-ink hover:bg-saffron-deep">
+              <Link href="/genie" className="inline-flex h-12 items-center rounded-md bg-marigold px-6 text-lg font-semibold text-ink hover:bg-marigold-deep">
                 Order with Genie
               </Link>
               <Link href="/connect" className="inline-flex h-12 items-center rounded-md border border-paper/40 px-6 text-lg font-medium text-paper hover:bg-paper/10">
@@ -74,7 +74,7 @@ export default function Home() {
             </div>
             <p className="mt-4 text-[0.95rem] text-paper/70">
               No account needed to look around: the{" "}
-              <Link href="/login" className="font-medium text-paper underline underline-offset-2 hover:text-saffron">
+              <Link href="/login" className="font-medium text-paper underline underline-offset-2 hover:text-marigold">
                 login page
               </Link>{" "}
               has a demo account and guest access.
@@ -92,7 +92,7 @@ export default function Home() {
           <ol className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map((s, i) => (
               <li key={s.title} className="border-t-2 border-dashed border-ink/20 pt-4">
-                <span className="font-ticket text-2xl font-bold text-leaf">{i + 1}</span>
+                <span className="font-ticket text-2xl font-bold text-brand">{i + 1}</span>
                 <h3 className="mt-1 text-lg font-semibold">{s.title}</h3>
                 <p className="mt-1 text-muted">{s.body}</p>
               </li>
@@ -112,12 +112,12 @@ export default function Home() {
             reach them.
           </p>
           <ul className="mt-6 flex max-w-xl flex-col gap-3">
-            <li className="border-l-4 border-leaf pl-4">Diet and allergy checks run on every search, cart change and order.</li>
-            <li className="border-l-4 border-leaf pl-4">
+            <li className="border-l-4 border-brand pl-4">Diet and allergy checks run on every search, cart change and order.</li>
+            <li className="border-l-4 border-brand pl-4">
               <code className="text-[0.95em]">place_order</code> needs the confirmation id from a preview: single use, tied
               to your cart, gone in 10 minutes.
             </li>
-            <li className="border-l-4 border-leaf pl-4">Orders above ₹2,000 need one more explicit yes.</li>
+            <li className="border-l-4 border-brand pl-4">Orders above ₹2,000 need one more explicit yes.</li>
           </ul>
         </div>
         <figure className="self-center rounded-lg bg-paper p-6 ring-1 ring-steel">
@@ -153,7 +153,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-labelledby="connect-h" className="awning-veins">
+      <section aria-labelledby="connect-h" className="awning-pattern">
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:py-20">
           <div>
             <h2 id="connect-h" className="text-2xl font-bold sm:text-3xl">
@@ -163,7 +163,7 @@ export default function Home() {
               Add Twiggy as an app in Claude or ChatGPT and log in, or give Cursor, VS Code and any other MCP client the server
               URL and a token.
             </p>
-            <Link href="/connect" className="mt-6 inline-flex h-11 items-center rounded-md bg-saffron px-5 font-semibold text-ink hover:bg-saffron-deep">
+            <Link href="/connect" className="mt-6 inline-flex h-11 items-center rounded-md bg-marigold px-5 font-semibold text-ink hover:bg-marigold-deep">
               Connect an assistant
             </Link>
           </div>
@@ -177,7 +177,7 @@ export default function Home() {
         <p>
           Built by Koushik Reddy for India AI Open 2026. Restaurants and dishes come from the contest dataset, and deliveries
           are simulated.{" "}
-          <a href="https://github.com/ram-koushik-reddy1305/hackathon" className="font-medium text-leaf hover:underline">
+          <a href="https://github.com/ram-koushik-reddy1305/hackathon" className="font-medium text-brand hover:underline">
             Source on GitHub
           </a>
           .

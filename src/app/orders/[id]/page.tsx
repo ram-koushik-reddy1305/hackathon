@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Track order" };
 export default function OrderPage(props: PageProps<"/orders/[id]">) {
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
-      <Link href="/orders" className="text-[0.95rem] font-medium text-leaf hover:underline">
+      <Link href="/orders" className="text-[0.95rem] font-medium text-brand hover:underline">
         All orders
       </Link>
       <Suspense fallback={<p className="mt-6 text-muted">Loading the order…</p>}>
@@ -74,7 +74,7 @@ async function OrderLoader({ params }: { params: PageProps<"/orders/[id]">["para
         </p>
         <p className="mt-4 text-muted">
           Questions about it?{" "}
-          <Link href="/genie" className="font-medium text-leaf hover:underline">
+          <Link href="/genie" className="font-medium text-brand hover:underline">
             Ask Genie
           </Link>
           .

@@ -24,7 +24,7 @@ export const ORDER_CARD_HTML = /* html */ `<!doctype html>
 <style>
   :root {
     --paper: #ffffff; --ink: #1c2420; --muted: #5d6b63; --rule: #c9d2cc;
-    --leaf: #1e4d2b; --chili: #c62f2f; --chili-tint: #fbeaea; --turmeric: #b7791f; --violet: #5b3f9e;
+    --brand: #3730a3; --chili: #c62f2f; --chili-tint: #fbeaea; --turmeric: #b7791f; --stamp: #c2185b;
     --mono: "Courier Prime", "Courier New", ui-monospace, monospace;
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   }
@@ -58,15 +58,15 @@ export const ORDER_CARD_HTML = /* html */ `<!doctype html>
     position: absolute; right: 12px; top: 12px; transform: rotate(-10deg);
     border: 2.5px solid currentColor; border-radius: 6px; padding: 2px 8px;
     font-family: var(--sans); font-weight: 800; font-size: 15px; letter-spacing: .12em; opacity: .85;
-    color: var(--violet);
+    color: var(--stamp);
   }
-  .stamp.done { color: var(--leaf); }
+  .stamp.done { color: var(--brand); }
   .stamp.off { color: var(--muted); }
   .steps { list-style: none; display: flex; gap: 4px; padding: 0; margin: 12px 0 0; font-family: var(--sans); font-size: 11px; color: var(--muted); }
   .steps li { flex: 1; text-align: center; }
   .steps li::before { content: ""; display: block; height: 4px; border-radius: 2px; background: var(--rule); margin-bottom: 4px; }
   .steps li.on { color: var(--ink); }
-  .steps li.on::before { background: var(--leaf); }
+  .steps li.on::before { background: var(--brand); }
   .steps li.now { font-weight: 700; }
   .empty { color: var(--muted); font-family: var(--sans); }
   @media (prefers-reduced-motion: no-preference) { .stamp { animation: thud .25s ease-out both; } }

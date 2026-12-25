@@ -29,7 +29,7 @@ async function Group({ params }: { params: PageProps<"/g/[code]">["params"] }) {
   if (!profile) {
     return (
       <Note title="Set up your profile first" detail="Your dishes are checked against your own diet and allergies, so Twiggy needs them before you can add anything. Then open this link again.">
-        <Link href="/profile?welcome=1" className="rounded-md bg-leaf px-5 py-2.5 font-semibold text-paper hover:bg-leaf-deep">
+        <Link href="/profile?welcome=1" className="rounded-md bg-brand px-5 py-2.5 font-semibold text-paper hover:bg-brand-deep">
           Set up my profile
         </Link>
       </Note>
@@ -42,7 +42,7 @@ async function Group({ params }: { params: PageProps<"/g/[code]">["params"] }) {
   if (isTwiggyError(group)) {
     return (
       <Note title="This link doesn't work" detail={`${group.message} Ask whoever sent it for a new one, or order for yourself.`}>
-        <Link href="/genie" className="rounded-md bg-leaf px-5 py-2.5 font-semibold text-paper hover:bg-leaf-deep">
+        <Link href="/genie" className="rounded-md bg-brand px-5 py-2.5 font-semibold text-paper hover:bg-brand-deep">
           Order with Genie
         </Link>
       </Note>

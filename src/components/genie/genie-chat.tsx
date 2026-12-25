@@ -9,6 +9,7 @@ import { STATUS_LABEL, rupees } from "@/lib/format";
 import { forgetConversation, readSavedConversation, saveConversation } from "@/lib/genie-storage";
 import { conversationFor, isRestored, restoreOnce, settledMessages } from "./conversation";
 import { useLiveOrder } from "../use-live-order";
+import { DeliveryMap } from "../delivery-map";
 import { TraceLine } from "./trace";
 import { gist, spokenOptions, stopSpeaking, useCanListen, useCanSpeak, useSpokenReplies, useVoiceInput } from "./use-voice";
 import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, OrderProgress, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
@@ -255,6 +256,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
   const panel = (
     <div className="flex flex-col gap-5">
       <ProfileStrip profile={profile} />
+      {order && order.status !== "CANCELLED" && <DeliveryMap order={order} />}
       {order && <OrderTicket order={order} onChange={setOrder} onCancelled={() => speakOn && announce("Order cancelled")} />}
       {(!order || FINAL_STATUSES.has(order.status) || cart.lines.length > 0) && (
         <CartTicket cart={cart} besideOrder={!!order && !FINAL_STATUSES.has(order.status)} onEmpty={setCart} />
@@ -278,7 +280,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                 onClick={spoken.toggle}
                 aria-pressed={speakOn}
                 title={speakOn ? "Genie reads its replies aloud. Click to stop." : "Have Genie read its replies aloud"}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium hover:bg-paper ${speakOn ? "text-leaf" : "text-muted hover:text-ink"}`}
+                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium hover:bg-paper ${speakOn ? "text-brand" : "text-muted hover:text-ink"}`}
               >
                 <svg viewBox="0 0 16 16" className="size-4" aria-hidden>
                   <path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z" fill="currentColor" />
@@ -313,7 +315,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
               {messages.map((m, i) =>
                 m.role === "user" ? (
                   <li key={m.id} className="flex justify-end">
-                    <p className="max-w-[85%] rounded-2xl rounded-br-md bg-leaf px-4 py-2 whitespace-pre-wrap text-paper">{textOf(m)}</p>
+                    <p className="max-w-[85%] rounded-2xl rounded-br-md bg-brand px-4 py-2 whitespace-pre-wrap text-paper">{textOf(m)}</p>
                   </li>
                 ) : (
                   <li key={m.id} className="flex max-w-[95%] flex-col gap-1">
@@ -431,7 +433,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                   ? `Cart: ${cart.item_count} ${cart.item_count === 1 ? "item" : "items"}, ${rupees(cart.total)}`
                   : "Cart is empty"}
             </span>
-            <span className="text-sm font-medium text-leaf">{panelOpen ? "Hide" : "Show"}</span>
+            <span className="text-sm font-medium text-brand">{panelOpen ? "Hide" : "Show"}</span>
           </button>
           {panelOpen && <div className="max-h-[55dvh] overflow-y-auto px-4 pb-4">{panel}</div>}
         </div>
@@ -446,7 +448,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
             </div>
           )}
           {note && <p className="mb-2 text-sm text-muted">{note}</p>}
-          <div className="flex items-end gap-2 rounded-xl border border-ink/20 bg-paper py-1.5 pr-1.5 pl-3 focus-within:border-leaf focus-within:ring-2 focus-within:ring-leaf/15">
+          <div className="flex items-end gap-2 rounded-xl border border-ink/20 bg-paper py-1.5 pr-1.5 pl-3 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15">
             <textarea
               ref={inputRef}
               rows={1}
@@ -488,7 +490,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                 type="submit"
                 aria-label="Send"
                 disabled={!text.trim()}
-                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-leaf text-paper hover:bg-leaf-deep disabled:bg-steel disabled:text-muted"
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-paper hover:bg-brand-deep disabled:bg-steel disabled:text-muted"
               >
                 <svg viewBox="0 0 16 16" className="size-4" aria-hidden>
                   <path d="M8 13V3.5M3.8 7.6 8 3.4l4.2 4.2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -552,7 +554,7 @@ function Welcome({
             key={s}
             type="button"
             onClick={() => onPick(s)}
-            className="rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-left text-[0.95rem] hover:border-leaf hover:text-leaf"
+            className="rounded-full border border-ink/20 bg-paper px-3.5 py-1.5 text-left text-[0.95rem] hover:border-brand hover:text-brand"
           >
             {s}
           </button>

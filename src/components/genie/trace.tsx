@@ -62,7 +62,7 @@ export function TraceLine({ metadata, live }: { metadata: unknown; live: boolean
         aria-controls={panel}
         className="group inline-flex flex-wrap items-center gap-x-2 rounded-md px-2 py-1 text-[0.8rem] text-muted tabular-nums hover:bg-paper hover:text-ink"
       >
-        <span aria-hidden className={cx("size-1.5 rounded-full", live ? "animate-pulse bg-saffron" : "bg-sprout")} />
+        <span aria-hidden className={cx("size-1.5 rounded-full", live ? "animate-pulse bg-marigold" : "bg-sprout")} />
         <span>{live ? "Working" : seconds(ms)}</span>
         <span aria-hidden>·</span>
         <span>
@@ -73,7 +73,7 @@ export function TraceLine({ metadata, live }: { metadata: unknown; live: boolean
         <span>{thousands(tokens)} tokens</span>
         <span aria-hidden>·</span>
         <span>{money(costOf(steps))}</span>
-        <span className="font-semibold text-leaf group-hover:underline">{open ? "Hide trace" : "Trace"}</span>
+        <span className="font-semibold text-brand group-hover:underline">{open ? "Hide trace" : "Trace"}</span>
       </button>
       {open && (
         <div id={panel} className="mt-1 rounded-lg border border-steel bg-paper p-3 sm:p-4">
@@ -109,11 +109,11 @@ function Waterfall({ run, label }: { run: TraceRun; label: string | null }) {
               }
               bar={
                 <span
-                  className="absolute top-1/2 h-2 -translate-y-1/2 rounded-full bg-leaf/25"
+                  className="absolute top-1/2 h-2 -translate-y-1/2 rounded-full bg-brand/25"
                   style={pos(s.at, s.ms)}
                   title={`Model ${seconds(s.modelMs)}${s.firstOutputMs != null ? `, first output after ${seconds(s.firstOutputMs)}` : ""}; ${thousands(s.tokensIn)} tokens in, ${thousands(s.tokensOut)} out`}
                 >
-                  <span className="absolute inset-y-0 left-0 rounded-full bg-leaf/70" style={{ width: `${Math.min(100, (s.modelMs / Math.max(s.ms, 1)) * 100)}%` }} />
+                  <span className="absolute inset-y-0 left-0 rounded-full bg-brand/70" style={{ width: `${Math.min(100, (s.modelMs / Math.max(s.ms, 1)) * 100)}%` }} />
                 </span>
               }
               value={seconds(s.ms)}

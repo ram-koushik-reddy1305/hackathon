@@ -90,7 +90,7 @@ export default function ConnectPage() {
             {TOOLS.map(([name, what]) => (
               <div key={name}>
                 <dt>
-                  <code className="text-[0.9rem] font-semibold text-leaf">{name}</code>
+                  <code className="text-[0.9rem] font-semibold text-brand">{name}</code>
                 </dt>
                 <dd className="text-[0.95rem] text-muted">{what}</dd>
               </div>
@@ -121,7 +121,7 @@ async function Tokens({ url }: { url: string }) {
         <p className="font-semibold">Log in to create a token</p>
         <p className="mt-1 text-muted">Tokens belong to your account, so the assistant orders with your profile and cart.</p>
         <div className="mt-3 flex gap-2">
-          <Link href="/login?next=/connect" className="rounded-md bg-leaf px-4 py-2 font-semibold text-paper hover:bg-leaf-deep">
+          <Link href="/login?next=/connect" className="rounded-md bg-brand px-4 py-2 font-semibold text-paper hover:bg-brand-deep">
             Log in
           </Link>
           <Link href="/signup" className="rounded-md border border-ink/20 bg-paper px-4 py-2 font-medium hover:border-ink/40">

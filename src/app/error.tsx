@@ -18,7 +18,7 @@ export default function PageError({ error, retry }: { error: unknown; retry: () 
           happening, go back to the home page.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <button type="button" onClick={() => retry()} className="inline-flex h-11 items-center rounded-md bg-leaf px-5 font-semibold text-paper hover:bg-leaf-deep">
+          <button type="button" onClick={() => retry()} className="inline-flex h-11 items-center rounded-md bg-brand px-5 font-semibold text-paper hover:bg-brand-deep">
             Try again
           </button>
           <Link href="/" className="inline-flex h-11 items-center rounded-md border border-ink/25 bg-paper px-5 font-medium hover:border-ink/50">

@@ -97,10 +97,10 @@ export function TokenManager({ url, initialTokens }: { url: string; initialToken
               onChange={(e) => setName(e.target.value)}
               maxLength={60}
               required
-              className="h-11 rounded-md border border-ink/20 bg-paper px-3 focus-visible:border-leaf"
+              className="h-11 rounded-md border border-ink/20 bg-paper px-3 focus-visible:border-brand"
             />
           </label>
-          <button type="submit" disabled={pending} className="h-11 rounded-md bg-leaf px-5 font-semibold text-paper hover:bg-leaf-deep disabled:opacity-60">
+          <button type="submit" disabled={pending} className="h-11 rounded-md bg-brand px-5 font-semibold text-paper hover:bg-brand-deep disabled:opacity-60">
             {pending ? "Creating…" : "Create token"}
           </button>
         </form>
@@ -110,8 +110,8 @@ export function TokenManager({ url, initialTokens }: { url: string; initialToken
           </p>
         )}
         {fresh && (
-          <div className="mt-4 max-w-2xl rounded-lg border-2 border-leaf/40 bg-leaf-tint p-4">
-            <p className="font-semibold text-leaf">Copy your token now. It won&rsquo;t be shown again.</p>
+          <div className="mt-4 max-w-2xl rounded-lg border-2 border-brand/40 bg-brand-tint p-4">
+            <p className="font-semibold text-brand">Copy your token now. It won&rsquo;t be shown again.</p>
             <div className="mt-2 flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded bg-paper px-2 py-1.5 text-sm">{fresh}</code>
               <CopyButton text={fresh} />
@@ -165,7 +165,7 @@ export function TokenManager({ url, initialTokens }: { url: string; initialToken
               onClick={() => setClient(c)}
               className={cx(
                 "-mb-px border-b-2 px-3 py-2 text-[0.95rem] font-medium",
-                client === c ? "border-leaf text-leaf" : "border-transparent text-muted hover:text-ink",
+                client === c ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink",
               )}
             >
               {c}

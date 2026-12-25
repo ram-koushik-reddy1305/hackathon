@@ -44,7 +44,7 @@ export function SampleBill() {
           className={
             placed
               ? "h-10 shrink-0 rounded-md border border-paper/40 px-4 font-medium text-paper hover:bg-paper/10"
-              : "h-10 shrink-0 rounded-md bg-saffron px-4 font-semibold text-ink hover:bg-saffron-deep"
+              : "h-10 shrink-0 rounded-md bg-marigold px-4 font-semibold text-ink hover:bg-marigold-deep"
           }
         >
           {placed ? "Reset" : "Say yes"}

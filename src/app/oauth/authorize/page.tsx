@@ -75,7 +75,7 @@ async function Consent({ searchParams }: { searchParams: PageProps<"/oauth/autho
             const v = params.get(k);
             return v === null ? null : <input key={k} type="hidden" name={k} value={v} />;
           })}
-          <button name="decision" value="allow" className="rounded-md bg-leaf px-5 py-2.5 font-semibold text-paper hover:bg-leaf-deep">
+          <button name="decision" value="allow" className="rounded-md bg-brand px-5 py-2.5 font-semibold text-paper hover:bg-brand-deep">
             Allow
           </button>
           <button name="decision" value="deny" className="rounded-md border border-ink/20 bg-paper px-5 py-2.5 font-medium hover:border-ink/40">
@@ -116,7 +116,7 @@ function Problem({ title, detail, action }: { title: string; detail: string; act
     <div className="max-w-xl">
       <h1 className="text-3xl font-bold">{title}</h1>
       <p className="mt-3 text-lg text-muted">{detail}</p>
-      <Link href={action?.href ?? "/connect"} className="mt-6 inline-block rounded-md bg-leaf px-5 py-2.5 font-semibold text-paper hover:bg-leaf-deep">
+      <Link href={action?.href ?? "/connect"} className="mt-6 inline-block rounded-md bg-brand px-5 py-2.5 font-semibold text-paper hover:bg-brand-deep">
         {action?.label ?? "Go to Connect"}
       </Link>
     </div>

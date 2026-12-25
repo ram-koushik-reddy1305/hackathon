@@ -80,7 +80,7 @@ export function GroupShare({
               type="button"
               onClick={onReviewBill}
               disabled={busy}
-              className="rounded-md bg-leaf px-3.5 py-2 text-sm font-semibold text-paper hover:bg-leaf-deep disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-md bg-brand px-3.5 py-2 text-sm font-semibold text-paper hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-60"
             >
               Review the bill
             </button>
@@ -91,7 +91,7 @@ export function GroupShare({
         </>
       ) : (
         <button type="button" onClick={share} disabled={pending} className="w-full text-left">
-          <span className="font-semibold text-leaf">Order with friends</span>
+          <span className="font-semibold text-brand">Order with friends</span>
           <span className="block text-sm text-muted">Share a link so friends add their own dishes from {cart.restaurant.name}.</span>
         </button>
       )}

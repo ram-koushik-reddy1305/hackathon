@@ -2,30 +2,32 @@
 
 /*
  * Twiggy design tokens.
- * The look borrows from an Indian kitchen and its shop front: a deep curry-leaf
- * awning (header and hero), saffron trim for what to press, a pale leaf-green
- * counter (page), thermal KOT tickets (paper, Courier Prime), chili for
- * refusals, and violet rubber-stamp ink for the one moment that matters:
- * an order the user confirmed.
+ * Indigo, marigold and rani pink: the colours of Indian block prints, festival
+ * marigolds and a wedding-card pink, over the kitchen's own materials. A deep
+ * indigo awning (header and hero) dotted like bandhani cloth, marigold for what
+ * to press there, a pale indigo-white counter (page), thermal KOT tickets
+ * (paper, Courier Prime), chili for refusals, and rani-pink rubber-stamp ink for
+ * the one moment that matters: an order the user confirmed. Green is kept only
+ * for what India reads as green: the veg mark, and done.
  */
 @theme {
-  --color-leaf: #12613a;
-  --color-leaf-deep: #0b4528;
-  --color-leaf-tint: #e1f0e6;
-  --color-sprout: #2b9a55;
-  --color-saffron: #f2a516;
-  --color-saffron-deep: #dc910a;
-  --color-saffron-tint: #fff2d4;
+  --color-brand: #3730a3;
+  --color-brand-deep: #1f1a66;
+  --color-brand-tint: #ecebfb;
+  --color-sprout: #1e9e61;
+  --color-marigold: #ffa31a;
+  --color-marigold-deep: #f08a00;
+  --color-marigold-tint: #fff1d9;
   --color-chili: #c62f2f;
   --color-chili-tint: #fbeaea;
   --color-turmeric: #9a6207;
   --color-turmeric-tint: #fdf3df;
-  --color-steel: #d4e0d7;
-  --color-counter: #eef4ef;
+  --color-steel: #e1e0f0;
+  --color-counter: #f5f4fb;
   --color-paper: #ffffff;
-  --color-ink: #1a211c;
-  --color-muted: #59645c;
-  --color-stamp: #4b3a9e;
+  --color-ink: #1b1a2e;
+  --color-muted: #5c5b73;
+  --color-stamp: #c2185b;
   --color-nonveg: #8b3a1a;
 
   --font-sans: "Mukta", ui-sans-serif, system-ui, sans-serif;
@@ -46,11 +48,11 @@
     line-height: 1.55;
   }
   ::selection {
-    background: var(--color-leaf);
+    background: var(--color-brand);
     color: var(--color-paper);
   }
   :focus-visible {
-    outline: 2px solid var(--color-leaf);
+    outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
   h1,
@@ -65,22 +67,26 @@
 }
 
 @layer components {
-  /* The shop front: deep curry-leaf green with faint leaf veins and a soft light, for the
-     header and the home page's opening. Focus rings switch to saffron to stay visible. */
+  /* The shop front: deep indigo dotted like bandhani tie-dye, with a warm marigold light, for
+     the header and the home page's opening. Focus rings switch to marigold to stay visible. */
   .awning {
-    background-color: var(--color-leaf-deep);
+    background-color: var(--color-brand-deep);
     color: var(--color-paper);
   }
-  .awning-veins {
-    background-color: var(--color-leaf-deep);
+  .awning-pattern {
+    background-color: var(--color-brand-deep);
     background-image:
-      radial-gradient(60rem 30rem at 85% -10%, rgb(255 255 255 / 0.09), transparent 60%),
-      repeating-linear-gradient(125deg, rgb(255 255 255 / 0.035) 0 1.5px, transparent 1.5px 26px);
+      radial-gradient(56rem 28rem at 88% -14%, rgb(255 163 26 / 0.2), transparent 62%),
+      radial-gradient(40rem 24rem at -10% 110%, rgb(194 24 91 / 0.22), transparent 60%),
+      radial-gradient(circle, rgb(255 255 255 / 0.1) 1.1px, transparent 1.6px),
+      radial-gradient(circle, rgb(255 163 26 / 0.16) 1.1px, transparent 1.6px);
+    background-size: auto, auto, 22px 22px, 22px 22px;
+    background-position: 0 0, 0 0, 0 0, 11px 11px;
     color: var(--color-paper);
   }
   .awning :focus-visible,
-  .awning-veins :focus-visible {
-    outline-color: var(--color-saffron);
+  .awning-pattern :focus-visible {
+    outline-color: var(--color-marigold);
   }
 
   /* A thermal ticket: torn zigzag edges top and bottom. The mask clips any
@@ -165,7 +171,7 @@
     font-weight: 600;
   }
   .genie-md a {
-    color: var(--color-leaf);
+    color: var(--color-brand);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
@@ -191,7 +197,7 @@
     height: 0.9rem;
     border-radius: 999px;
     border: 2px solid var(--color-steel);
-    border-top-color: var(--color-leaf);
+    border-top-color: var(--color-brand);
     animation: spin 700ms linear infinite;
   }
 }

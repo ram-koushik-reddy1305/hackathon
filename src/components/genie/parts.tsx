@@ -303,7 +303,7 @@ export function BillActions({ preview, onConfirm, onChange }: { preview: Preview
       <button
         type="button"
         onClick={() => onConfirm(overBudget ? "Yes, place it. Going over my budget is fine." : "Yes, place it.")}
-        className="h-10 rounded-md bg-leaf px-4 font-semibold text-paper hover:bg-leaf-deep"
+        className="h-10 rounded-md bg-brand px-4 font-semibold text-paper hover:bg-brand-deep"
       >
         Yes, place it for {rupees(preview.total)}
       </button>
@@ -335,10 +335,10 @@ export function OrderProgress({ order }: { order: OrderView }) {
                   aria-hidden
                   className={cx(
                     "size-2.5 shrink-0 rounded-full",
-                    s.done ? (s.status === current && order.status !== "DELIVERED" ? "bg-leaf ring-4 ring-leaf/20" : "bg-leaf") : "bg-steel",
+                    s.done ? (s.status === current && order.status !== "DELIVERED" ? "bg-brand ring-4 ring-brand/20" : "bg-brand") : "bg-steel",
                   )}
                 />
-                {i < order.timeline.length - 1 && <span aria-hidden className={cx("h-0.5 flex-1 rounded", s.done ? "bg-leaf/60" : "bg-steel")} />}
+                {i < order.timeline.length - 1 && <span aria-hidden className={cx("h-0.5 flex-1 rounded", s.done ? "bg-brand/60" : "bg-steel")} />}
                 <span className="sr-only">
                   {STATUS_LABEL[s.status]}
                   {s.done ? `, at ${istTime(s.at)}` : ", not yet"}
@@ -380,7 +380,7 @@ export function ApprovalCard({
       <p className="font-semibold">{total ? `${rupees(total)} is more than ₹2,000.` : "This order is more than ₹2,000."}</p>
       <p className="mt-1 text-[0.95rem] text-muted">{reason ?? `Large orders need one more confirmation${restaurant ? ` before ${restaurant} gets it` : ""}.`}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => onDecide(true)} className="h-10 rounded-md bg-leaf px-4 font-semibold text-paper hover:bg-leaf-deep">
+        <button type="button" onClick={() => onDecide(true)} className="h-10 rounded-md bg-brand px-4 font-semibold text-paper hover:bg-brand-deep">
           Place order{total ? ` for ${rupees(total)}` : ""}
         </button>
         <button type="button" onClick={() => onDecide(false)} className="h-10 rounded-md border border-ink/20 bg-paper px-4 font-medium hover:border-ink/40">
@@ -420,7 +420,7 @@ export function AskCard({
               onClick={() => onPick(o)}
               className={cx(
                 "rounded-full border px-3.5 py-1.5 text-[0.95rem] transition-colors",
-                chosen ? "border-leaf bg-leaf text-paper" : "border-ink/20 bg-paper hover:border-leaf hover:text-leaf disabled:opacity-50 disabled:hover:border-ink/20 disabled:hover:text-ink",
+                chosen ? "border-brand bg-brand text-paper" : "border-ink/20 bg-paper hover:border-brand hover:text-brand disabled:opacity-50 disabled:hover:border-ink/20 disabled:hover:text-ink",
               )}
             >
               {o}

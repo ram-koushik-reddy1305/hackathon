@@ -13,7 +13,7 @@ function nextPath(fallback: string): string {
 }
 
 const input =
-  "h-11 w-full rounded-md border border-ink/20 bg-paper px-3 text-ink placeholder:text-muted/70 focus-visible:border-leaf focus-visible:outline-2 focus-visible:outline-leaf/30";
+  "h-11 w-full rounded-md border border-ink/20 bg-paper px-3 text-ink placeholder:text-muted/70 focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand/30";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +98,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         <button
           type="submit"
           disabled={pending}
-          className="mt-1 h-11 rounded-md bg-leaf px-5 font-semibold text-paper hover:bg-leaf-deep disabled:opacity-60"
+          className="mt-1 h-11 rounded-md bg-brand px-5 font-semibold text-paper hover:bg-brand-deep disabled:opacity-60"
         >
           {pending ? "One moment…" : mode === "login" ? "Log in" : "Create account"}
         </button>
@@ -106,14 +106,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           {mode === "login" ? (
             <>
               New to Twiggy?{" "}
-              <Link href="/signup" className="font-medium text-leaf underline-offset-2 hover:underline">
+              <Link href="/signup" className="font-medium text-brand underline-offset-2 hover:underline">
                 Create an account
               </Link>
             </>
           ) : (
             <>
               Already have an account?{" "}
-              <Link href="/login" className="font-medium text-leaf underline-offset-2 hover:underline">
+              <Link href="/login" className="font-medium text-brand underline-offset-2 hover:underline">
                 Log in
               </Link>
             </>
@@ -141,4 +141,4 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
 }
 
 const tryBtn =
-  "flex flex-col items-start rounded-md border border-ink/15 bg-paper px-4 py-2.5 text-left hover:border-leaf hover:bg-leaf-tint/40 disabled:opacity-60";
+  "flex flex-col items-start rounded-md border border-ink/15 bg-paper px-4 py-2.5 text-left hover:border-brand hover:bg-brand-tint/40 disabled:opacity-60";

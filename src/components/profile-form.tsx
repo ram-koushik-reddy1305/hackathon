@@ -21,7 +21,7 @@ export interface ProfileFormValues {
 }
 
 const field =
-  "h-11 w-full rounded-md border border-ink/20 bg-paper px-3 text-ink placeholder:text-muted/70 focus-visible:border-leaf focus-visible:outline-2 focus-visible:outline-leaf/30";
+  "h-11 w-full rounded-md border border-ink/20 bg-paper px-3 text-ink placeholder:text-muted/70 focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand/30";
 
 export function ProfileForm({ initial, welcome, memory }: { initial: ProfileFormValues; welcome: boolean; memory?: ReactNode }) {
   const router = useRouter();
@@ -145,7 +145,7 @@ export function ProfileForm({ initial, welcome, memory }: { initial: ProfileForm
                   key={d}
                   className={cx(
                     "flex cursor-pointer flex-col rounded-md border bg-paper px-4 py-2.5",
-                    v.diet === d ? "border-leaf ring-1 ring-leaf" : "border-ink/15 hover:border-ink/35",
+                    v.diet === d ? "border-brand ring-1 ring-brand" : "border-ink/15 hover:border-ink/35",
                   )}
                 >
                   <input type="radio" name="diet" value={d} checked={v.diet === d} onChange={() => set("diet", d)} className="sr-only" />
@@ -213,7 +213,7 @@ export function ProfileForm({ initial, welcome, memory }: { initial: ProfileForm
               role={status.kind === "error" ? "alert" : "status"}
               className={cx(
                 "max-w-xl rounded-md border-l-4 px-3 py-2",
-                status.kind === "error" ? "border-chili bg-chili-tint text-chili" : "border-sprout bg-leaf-tint text-leaf",
+                status.kind === "error" ? "border-chili bg-chili-tint text-chili" : "border-sprout bg-brand-tint text-brand",
               )}
             >
               {status.text}
@@ -224,7 +224,7 @@ export function ProfileForm({ initial, welcome, memory }: { initial: ProfileForm
             <button
               type="submit"
               disabled={pending}
-              className="h-11 rounded-md bg-leaf px-6 font-semibold text-paper hover:bg-leaf-deep disabled:opacity-60"
+              className="h-11 rounded-md bg-brand px-6 font-semibold text-paper hover:bg-brand-deep disabled:opacity-60"
             >
               {pending ? "Saving…" : welcome ? "Save and start ordering" : "Save profile"}
             </button>
@@ -272,7 +272,7 @@ function Rule({ term, value }: { term: string; value: string }) {
 
 // Base and state classes never set the same property, so they can't override each other.
 const pill =
-  "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[0.95rem] select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-leaf";
+  "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[0.95rem] select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand";
 const pillOff = "border-ink/20 bg-paper text-ink hover:border-ink/40";
-const pillOn = "border-leaf bg-leaf text-paper";
+const pillOn = "border-brand bg-brand text-paper";
 const pillAllergen = "border-chili bg-chili-tint text-chili";
