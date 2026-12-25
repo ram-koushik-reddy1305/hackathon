@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import type { Allergen, Diet } from "@/domain/types";
 import { api } from "@/lib/api";
-import { ALLERGEN_LABEL, DIET_LABEL, STATUS_LABEL, cx, istTime, minutes, rupees } from "@/lib/format";
-import { FoodMark, Ticket, TicketRow, TicketRule } from "../ticket";
+import { ALLERGEN_LABEL, DIET_LABEL, istTime, minutes, rupees } from "@/lib/format";
+import { FoodMark, Ticket, TicketRow, TicketRule, TicketSteps } from "../ticket";
 import type { CartView, OrderView, ProfileView } from "./types";
 
 export function ProfileStrip({ profile }: { profile: ProfileView }) {
@@ -88,7 +88,6 @@ export function CartTicket({ cart }: { cart: CartView | null }) {
 export function OrderTicket({ order, onChange }: { order: OrderView; onChange: (o: OrderView) => void }) {
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const current = order.timeline.filter((s) => s.done).at(-1)?.status;
   const cancelledAt = "cancelled_at" in order ? order.cancelled_at : null;
   const arrival = "arrives_at" in order ? { at: order.arrives_at, mins: order.minutes_remaining } : null;
 
@@ -113,20 +112,7 @@ export function OrderTicket({ order, onChange }: { order: OrderView; onChange: (
       {order.status === "CANCELLED" ? (
         <p>Cancelled{cancelledAt ? ` at ${istTime(cancelledAt)}` : ""}.</p>
       ) : (
-        <ol className="flex flex-col gap-1" aria-label="Order progress">
-          {order.timeline.map((s) => {
-            const isCurrent = s.status === current && order.status !== "DELIVERED";
-            return (
-              <li key={s.status} className={cx("grid grid-cols-[1rem_1fr_auto] items-baseline gap-2", !s.done && "opacity-45")}>
-                <span aria-hidden className={cx(isCurrent && "text-leaf")}>
-                  {s.done ? (isCurrent ? "◉" : "●") : "○"}
-                </span>
-                <span className={cx(isCurrent && "font-bold")}>{STATUS_LABEL[s.status] ?? s.status}</span>
-                <span className="text-[0.85rem] tabular-nums">{istTime(s.at)}</span>
-              </li>
-            );
-          })}
-        </ol>
+        <TicketSteps status={order.status} timeline={order.timeline} />
       )}
       <TicketRule />
       <TicketRow left={<span className="font-bold">Total</span>} right={<span className="font-bold">{rupees(order.total)}</span>} />

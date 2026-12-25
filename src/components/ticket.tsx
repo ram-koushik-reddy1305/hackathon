@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import type { VegType } from "@/domain/types";
-import { cx } from "@/lib/format";
+import { STATUS_LABEL, cx, istTime } from "@/lib/format";
 
 /** A thermal KOT ticket with torn edges. */
 export function Ticket({ className, children, ...rest }: ComponentProps<"div">) {
@@ -23,6 +23,27 @@ export function TicketRow({ left, right, className }: { left: ReactNode; right: 
       <span className="min-w-0">{left}</span>
       <span className="shrink-0">{right}</span>
     </div>
+  );
+}
+
+/** An order's progress printed on a ticket: steps done are filled in, the current one is marked. */
+export function TicketSteps({ status, timeline }: { status: string; timeline: Array<{ status: string; at: string; done: boolean }> }) {
+  const current = timeline.filter((s) => s.done).at(-1)?.status;
+  return (
+    <ol className="flex flex-col gap-1" aria-label="Order progress">
+      {timeline.map((s) => {
+        const isCurrent = s.status === current && status !== "DELIVERED";
+        return (
+          <li key={s.status} className={cx("grid grid-cols-[1rem_1fr_auto] items-baseline gap-2", !s.done && "opacity-45")}>
+            <span aria-hidden className={cx(isCurrent && "text-leaf")}>
+              {s.done ? (isCurrent ? "◉" : "●") : "○"}
+            </span>
+            <span className={cx(isCurrent && "font-bold")}>{STATUS_LABEL[s.status] ?? s.status}</span>
+            <span className="text-[0.85rem] tabular-nums">{istTime(s.at)}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

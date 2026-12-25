@@ -224,6 +224,12 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
     inputRef.current?.focus();
   }
 
+  // The friends box's button: the bill covers everyone's dishes, and the user still says yes to it.
+  const reviewBill = () => {
+    setPanelOpen(false);
+    send("Show me the bill for everyone's order.");
+  };
+
   const askChange = () => {
     inputRef.current?.focus();
     setNote("Tell Genie what to change, like \u201cmake the dosa two\u201d or \u201cswap it for something less spicy\u201d.");
@@ -236,7 +242,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
       <ProfileStrip profile={profile} />
       {order && <OrderTicket order={order} onChange={setOrder} />}
       {(!order || FINAL_STATUSES.has(order.status) || cart.lines.length > 0) && <CartTicket cart={cart} />}
-      {cart.lines.length > 0 && <GroupShare cart={cart} onCart={setCart} />}
+      {cart.lines.length > 0 && <GroupShare cart={cart} onCart={setCart} onReviewBill={reviewBill} busy={busy} />}
     </div>
   );
 

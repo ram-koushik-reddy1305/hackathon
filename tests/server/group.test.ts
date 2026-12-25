@@ -68,6 +68,10 @@ describe("ordering with friends", () => {
     expect(view.host.area).toBe(host.profile.address.label);
     // The host can't join their own group as a guest.
     await expectCode(setGuestItem(host.db, host.catalog, c, host.profile, veg.id, 1, host.now), "VALIDATION_ERROR");
+    // Links last three hours.
+    const late = new Date(host.now.getTime() + 4 * 3600_000);
+    expect((await groupForGuest(allergic.db, allergic.catalog, c, allergic.profile, late)).state).toBe("expired");
+    await expectCode(setGuestItem(allergic.db, allergic.catalog, c, allergic.profile, veg.id, 1, late), "GROUP_CLOSED");
   });
 
   it("a friend's change after the preview means a new bill and a new yes", async () => {
@@ -89,6 +93,13 @@ describe("ordering with friends", () => {
     // Placing ends the group: the link closes and the cart is empty.
     await expectCode(setGuestItem(ravi.db, ravi.catalog, c, ravi.profile, chicken.id, 1, host.now), "GROUP_CLOSED");
     expect((await ops.view_cart.run(host)).lines).toHaveLength(0);
+
+    // Ravi's page follows the order instead of only saying "closed", and keeps what he picked.
+    const after = await groupForGuest(ravi.db, ravi.catalog, c, ravi.profile, host.now, host.simSpeed);
+    expect(after).toMatchObject({ state: "placed", open: false, menu: [], mine: [{ dish_id: chicken.id, quantity: 3 }] });
+    expect(after.order).toMatchObject({ status: "PLACED", arrives_at: "arrives_at" in order ? order.arrives_at : "missing" });
+    const later = await groupForGuest(ravi.db, ravi.catalog, c, ravi.profile, new Date(host.now.getTime() + 2 * 3600_000), host.simSpeed);
+    expect(later.order?.status).toBe("DELIVERED");
   });
 
   it("re-checks a friend's pick at checkout if their profile changed, and the host can't edit it", async () => {
@@ -119,5 +130,6 @@ describe("ordering with friends", () => {
     const ravi = await namedGuest({ diet: "nonveg", city: "Bengaluru" }, "Ravi");
     await expectCode(setGuestItem(ravi.db, ravi.catalog, c, ravi.profile, veg.id, 1, host.now), "GROUP_CLOSED");
     expect((await ops.view_cart.run(host)).group).toBeNull();
+    expect(await groupForGuest(ravi.db, ravi.catalog, c, ravi.profile, host.now)).toMatchObject({ state: "stopped", order: null, mine: [] });
   });
 });

@@ -271,6 +271,8 @@ export const groupOrders = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     /** Set when the host orders, stops sharing or switches restaurant. */
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    /** The order it became, if the host placed it: friends' pages follow its progress. */
+    orderId: text("order_id").references(() => orders.id),
   },
   (t) => [index("group_orders_host_idx").on(t.hostUserId)],
 );

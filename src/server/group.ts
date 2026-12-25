@@ -1,14 +1,15 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { groupItems, groupOrders } from "@/db/schema";
+import { groupItems, groupOrders, orders } from "@/db/schema";
 import { TwiggyError } from "@/domain/errors";
 import { availability } from "@/domain/hours";
 import { MAX_QTY_PER_ITEM } from "@/domain/pricing";
 import { checkDishForUser } from "@/domain/safety";
 import { describeAvailability, dishView, type Catalog } from "@/domain/search";
 import type { CartLine } from "./cart";
-import type { Ctx } from "./context";
+import { simSpeedFromEnv, type Ctx } from "./context";
+import { orderView } from "./orders";
 import { getProfile, type StoredProfile } from "./profiles";
 
 /**
@@ -60,7 +61,26 @@ export async function guestLines(db: Db, catalog: Catalog, group: GroupRow): Pro
   return lines.sort((a, b) => (a.owner?.name ?? "").localeCompare(b.owner?.name ?? "") || a.dish.id.localeCompare(b.dish.id));
 }
 
-/** Close the host's open group, if any, and drop its picks (after ordering, stopping, or switching restaurant). */
+/**
+ * The host placed the order: close their open group for that restaurant and
+ * keep the picks, so friends' pages show what was ordered and follow the order.
+ * Runs before clearCart, whose closeGroup then finds nothing open to drop.
+ */
+export async function markGroupPlaced(db: Db, hostUserId: string, restaurantId: string, orderId: string, now: Date) {
+  await db
+    .update(groupOrders)
+    .set({ closedAt: now, orderId })
+    .where(
+      and(
+        eq(groupOrders.hostUserId, hostUserId),
+        eq(groupOrders.restaurantId, restaurantId),
+        isNull(groupOrders.closedAt),
+        gt(groupOrders.expiresAt, now),
+      ),
+    );
+}
+
+/** Close the host's open group, if any, and drop its picks (after stopping, switching restaurant or clearing the cart). */
 export async function closeGroup(db: Db, hostUserId: string, now: Date) {
   const open = await db
     .update(groupOrders)
@@ -109,8 +129,36 @@ async function openGroupForGuest(db: Db, code: string, guestId: string, now: Dat
   return g;
 }
 
-/** What a friend sees on the group page: the host, the menu marked for them, and everyone's picks. */
-export async function groupForGuest(db: Db, catalog: Catalog, code: string, guest: StoredProfile, now: Date) {
+/** How a group order stands, for friends' pages. */
+export type GroupState = "open" | "placed" | "stopped" | "expired";
+
+function stateOf(g: GroupRow, now: Date): GroupState {
+  if (isOpen(g, now)) return "open";
+  if (g.orderId) return "placed";
+  return g.closedAt ? "stopped" : "expired";
+}
+
+/**
+ * The order a group became, as much of it as friends need: where it is and
+ * when it arrives. Not the bill, the address line or the order id, which stay
+ * the host's (only the host can track or cancel it).
+ */
+async function placedOrder(db: Db, catalog: Catalog, orderId: string, now: Date, speed: number) {
+  const [row] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!row) return null;
+  const o = orderView(row, catalog, now, speed);
+  const coming = "arrives_at" in o ? o : null; // a cancelled order has no arrival time
+  return {
+    status: o.status,
+    placed_at: o.placed_at,
+    arrives_at: coming?.arrives_at ?? null,
+    minutes_remaining: coming?.minutes_remaining ?? null,
+    timeline: o.timeline,
+  };
+}
+
+/** What a friend sees on the group page: the host, the menu marked for them, everyone's picks, and the order once placed. */
+export async function groupForGuest(db: Db, catalog: Catalog, code: string, guest: StoredProfile, now: Date, speed = simSpeedFromEnv()) {
   const g = await groupByCode(db, code);
   if (!g) throw new TwiggyError("NOT_FOUND", "This group order link doesn't exist.");
   const host = await getProfile(db, g.hostUserId);
@@ -122,15 +170,18 @@ export async function groupForGuest(db: Db, catalog: Catalog, code: string, gues
   const menu = (catalog.dishesByRestaurant.get(r.id) ?? [])
     .map((d) => dishView(d, r, viewer, a))
     .sort((x, y) => Number(y.safe_for_you) - Number(x.safe_for_you) || y.rating - x.rating);
+  const state = stateOf(g, now);
   return {
     code: g.code,
-    open: isOpen(g, now),
+    open: state === "open",
+    state,
     yours: g.hostUserId === guest.userId,
     host: { name: host?.displayName ?? "Your friend", area: host?.address.label ?? "" },
     restaurant: { id: r.id, name: r.name, cuisine: r.cuisine, availability: describeAvailability(a) },
     mine: picks.filter((l) => l.owner?.userId === guest.userId).map((l) => ({ dish_id: l.dish.id, name: l.dish.name, price: l.dish.price, quantity: l.quantity })),
     others: picks.filter((l) => l.owner?.userId !== guest.userId).map((l) => ({ for: l.owner!.name, name: l.dish.name, quantity: l.quantity })),
-    menu,
+    menu: state === "open" ? menu : [],
+    order: state === "placed" && g.orderId ? await placedOrder(db, catalog, g.orderId, now, speed) : null,
   };
 }
 

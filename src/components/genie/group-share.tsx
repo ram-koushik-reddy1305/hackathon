@@ -7,9 +7,22 @@ import type { CartView } from "./types";
 
 /**
  * "Order with friends" under the cart: share a link, see friends' picks arrive
- * (the cart refreshes every few seconds while shared), or stop sharing.
+ * (the cart refreshes every few seconds while shared), review the bill for
+ * everyone, or stop sharing.
  */
-export function GroupShare({ cart, onCart }: { cart: CartView; onCart: (c: CartView) => void }) {
+export function GroupShare({
+  cart,
+  onCart,
+  onReviewBill,
+  busy,
+}: {
+  cart: CartView;
+  onCart: (c: CartView) => void;
+  /** Asks Genie for the bill, which covers everyone's dishes. */
+  onReviewBill: () => void;
+  /** Genie is replying: the bill can wait. */
+  busy: boolean;
+}) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const group = cart.group;
@@ -54,15 +67,27 @@ export function GroupShare({ cart, onCart }: { cart: CartView; onCart: (c: CartV
         <>
           <p className="font-semibold">Ordering with friends</p>
           <p className="mt-0.5 text-sm text-muted">
-            {friends ? `${friends} ${friends === 1 ? "friend has" : "friends have"} added dishes.` : "Send this link; friends with a Twiggy account add their own dishes."}
+            {friends
+              ? `${friends} ${friends === 1 ? "friend has" : "friends have"} added dishes. When everyone's in, review the bill and place the order.`
+              : "Send this link; friends with a Twiggy account add their own dishes."}
           </p>
           <div className="mt-2 flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate text-sm">{url}</code>
             <CopyButton text={url} />
           </div>
-          <button type="button" onClick={stopSharing} disabled={pending} className="mt-2 text-sm font-semibold text-chili hover:underline">
-            Stop sharing
-          </button>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={onReviewBill}
+              disabled={busy}
+              className="rounded-md bg-leaf px-3.5 py-2 text-sm font-semibold text-paper hover:bg-leaf-deep disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Review the bill
+            </button>
+            <button type="button" onClick={stopSharing} disabled={pending} className="text-sm font-semibold text-chili hover:underline">
+              Stop sharing
+            </button>
+          </div>
         </>
       ) : (
         <button type="button" onClick={share} disabled={pending} className="w-full text-left">

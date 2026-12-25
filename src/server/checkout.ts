@@ -13,6 +13,7 @@ import { availability, formatIst } from "@/domain/hours";
 import { cartTotals, describeWarning, HIGH_VALUE_THRESHOLD, orderWarnings, type OrderWarning } from "@/domain/pricing";
 import { checkDishForUser } from "@/domain/safety";
 import { clearCart, loadCart, type CartLine } from "./cart";
+import { markGroupPlaced } from "./group";
 import type { Ctx } from "./context";
 import { orderView } from "./orders";
 import { reconfirmCode } from "./tokens";
@@ -177,6 +178,7 @@ export async function placeOrder(ctx: Ctx, input: { confirmationId?: string; ack
     throw new TwiggyError("CONFIRMATION_EXPIRED", "This order preview has expired.");
   }
   const view = await orderFromPreview(ctx, { ...preview!, usedAt: ctx.now, orderId });
+  await markGroupPlaced(ctx.db, ctx.userId, preview!.restaurantId, orderId, ctx.now);
   await clearCart(ctx);
   return { ...view, already_placed: false };
 }
