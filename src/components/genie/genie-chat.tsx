@@ -190,12 +190,23 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
   const canListen = useCanListen();
   const canSpeak = useCanSpeak();
   const spoken = useSpokenReplies();
-  const { on: speakOn, say } = spoken;
+  const { on: speakOn, say, announce } = spoken;
   const voice = useVoiceInput({
     onWords: (words) => setText(words),
     onDone: (words) => send(words),
     onProblem: (message) => setNote(message),
   });
+  // Say "Confirmed" as the stamp lands on a bill: once per order, and not for orders already in the saved
+  // chat. Declared before the reply reader so that when both happen at once, the reply is queued after it.
+  const announced = useRef(new Set(placedAtLoad));
+  useEffect(() => {
+    for (const cid of derived.placed.keys()) {
+      if (announced.current.has(cid)) continue;
+      announced.current.add(cid);
+      if (speakOn) announce("Confirmed");
+    }
+  }, [derived.placed, speakOn, announce]);
+
   // Read each finished reply aloud, when the user turned that on.
   const lastStatus = useRef(status);
   useEffect(() => {
@@ -205,6 +216,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
     const last = messages.at(-1);
     if (last?.role === "assistant") say(spokenReply(last));
   }, [status, messages, speakOn, say]);
+
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -276,17 +288,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                 Read aloud
               </button>
             )}
-            {canSpeak && speakOn && (
-              <button
-                type="button"
-                onClick={spoken.faster}
-                title="Reading speed. Click for faster."
-                aria-label={`Reading speed ${spoken.rate} times. Click to change.`}
-                className="rounded-md px-2 py-1.5 text-sm font-medium tabular-nums text-leaf hover:bg-paper"
-              >
-                {spoken.rate}×
-              </button>
-            )}
+
             {messages.length > 0 && (
               <button type="button" onClick={newChat} className="rounded-md px-3 py-1.5 text-sm font-medium text-muted hover:bg-paper hover:text-ink">
                 New chat

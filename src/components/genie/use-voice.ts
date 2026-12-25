@@ -144,30 +144,24 @@ function writeSpeakSetting(on: boolean) {
   speakListeners.forEach((l) => l());
 }
 
-/** Reading speeds to cycle through. Browsers' normal rate (1) sounds slow for short replies. */
-export const SPEAK_RATES = [1, 1.25, 1.5, 1.75] as const;
-const RATE_KEY = "twiggy:genie:speak-rate";
-const DEFAULT_RATE = 1.25;
-let rateFallback: number = DEFAULT_RATE;
+/** How fast replies are read. Browsers' normal rate (1) is slow for short replies. */
+const SPEAK_RATE = 1.75;
 
-function readRate(): number {
-  try {
-    const v = Number(localStorage.getItem(RATE_KEY));
-    return (SPEAK_RATES as readonly number[]).includes(v) ? v : rateFallback;
-  } catch {
-    return rateFallback;
-  }
+/**
+ * The voice for replies: a clear English voice, preferring the natural-sounding ones some browsers
+ * have (Edge's "Online (Natural)", Chrome's "Google" voices), then US English, then any English.
+ * Indian English voices are skipped on request. Recognition (listening) still uses Indian English,
+ * which understands Indian names and Hinglish best.
+ */
+function pickVoice(voices: readonly SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  const english = voices.filter((v) => /^en[-_]/i.test(v.lang) && !/^en[-_]in/i.test(v.lang));
+  const score = (v: SpeechSynthesisVoice) =>
+    (/natural|online/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + (/^en[-_]us/i.test(v.lang) ? 1 : 0);
+  return [...english].sort((a, b) => score(b) - score(a))[0];
 }
 
-function writeRate(rate: number) {
-  rateFallback = rate;
-  try {
-    localStorage.setItem(RATE_KEY, String(rate));
-  } catch {
-    /* kept in memory instead */
-  }
-  speakListeners.forEach((l) => l());
-}
+/** True while a short announcement ("Confirmed") is being spoken, so a reply waits for it instead of cutting it off. */
+let announcing = false;
 
 /** Stop reading now: the user has moved on (sent a message, tapped an option, answered a card). */
 export function stopSpeaking() {
@@ -196,37 +190,41 @@ export function speakable(text: string): string {
     .trim();
 }
 
-/** "Read replies aloud": a switch remembered in this browser, and a way to say one reply. */
+/** "Read replies aloud": a switch remembered in this browser, and ways to say a reply or a short announcement. */
 export function useSpokenReplies() {
   const on = useSyncExternalStore(subscribeSpeak, readSpeakSetting, () => false);
-  const rate = useSyncExternalStore(subscribeSpeak, readRate, () => DEFAULT_RATE);
-
-  /** The next speed in the list; takes effect from the next sentence read. */
-  const faster = useCallback(() => {
-    const i = SPEAK_RATES.indexOf(readRate() as (typeof SPEAK_RATES)[number]);
-    writeRate(SPEAK_RATES[(i + 1) % SPEAK_RATES.length]);
-  }, []);
 
   const toggle = useCallback(() => {
     const next = !readSpeakSetting();
     writeSpeakSetting(next);
-    if (!next && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (!next) stopSpeaking();
   }, []);
 
-  const say = useCallback((text: string) => {
+  const speak = useCallback((text: string, opts: { announcement?: boolean } = {}) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const words = speakable(text);
     if (!words) return;
     const synth = window.speechSynthesis;
-    synth.cancel();
+    // A new reply replaces whatever was being read, except an announcement still playing: it goes after.
+    if (opts.announcement || !announcing) synth.cancel();
     const u = new SpeechSynthesisUtterance(words);
-    const voices = synth.getVoices();
-    const voice = voices.find((v) => v.lang === "en-IN") ?? voices.find((v) => v.lang.startsWith("en-IN") || v.lang.startsWith("hi-IN"));
+    const voice = pickVoice(synth.getVoices());
     if (voice) u.voice = voice;
-    u.lang = voice?.lang ?? "en-IN";
-    u.rate = readRate();
+    u.lang = voice?.lang ?? "en-US";
+    u.rate = SPEAK_RATE;
+    if (opts.announcement) {
+      announcing = true;
+      u.onend = u.onerror = () => {
+        announcing = false;
+      };
+    }
     synth.speak(u);
   }, []);
 
-  return { on, toggle, say, rate, faster, stop: stopSpeaking };
+  /** Read one reply aloud. */
+  const say = useCallback((text: string) => speak(text), [speak]);
+  /** A short word for a moment on screen, like "Confirmed" when the stamp lands. */
+  const announce = useCallback((text: string) => speak(text, { announcement: true }), [speak]);
+
+  return { on, toggle, say, announce };
 }
