@@ -144,8 +144,8 @@ function writeSpeakSetting(on: boolean) {
   speakListeners.forEach((l) => l());
 }
 
-/** How fast replies are read. Browsers' normal rate (1) is slow for short replies. */
-const SPEAK_RATE = 1.75;
+/** How fast replies are read: a little quicker than the browser's normal rate, which drags for short replies. */
+const SPEAK_RATE = 1.3;
 
 /**
  * The voice for replies: a clear English voice, preferring the natural-sounding ones some browsers

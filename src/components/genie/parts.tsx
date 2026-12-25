@@ -226,24 +226,28 @@ function useSecondsLeft(expiresAt: string): number {
 export function PreviewTicket({
   preview,
   placed,
+  replaced = false,
   freshStamp,
 }: {
   preview: PreviewView;
   placed: { order_id: string; placed_at: string } | null;
+  /** A newer bill came after this one and this one was never ordered. */
+  replaced?: boolean;
   freshStamp: boolean;
 }) {
   const left = useSecondsLeft(preview.expires_at);
   const expired = left === 0 && !placed;
+  const stale = !placed && (replaced || expired);
   return (
-    <div className="my-2 max-w-sm">
+    <div className={cx("my-2 max-w-sm", stale && "opacity-55")}>
       <Ticket className="relative" aria-label={placed ? "Placed order" : "Order preview"}>
         <TicketRow left={<span className="font-bold">TWIGGY</span>} right="BILL" />
         <div className="font-bold">{preview.restaurant.name}</div>
         <div className="text-[0.8rem] break-all opacity-70">No. {preview.confirmation_id}</div>
         <TicketRule />
         <ul className="flex flex-col gap-1">
-          {preview.lines.map((l) => (
-            <li key={l.dish_id} className="grid grid-cols-[auto_1fr_auto] gap-x-2 tabular-nums">
+          {preview.lines.map((l, i) => (
+            <li key={i} className="grid grid-cols-[auto_1fr_auto] gap-x-2 tabular-nums">
               <span>{l.quantity}×</span>
               <span>{l.name}</span>
               <span>{rupees(l.line_total)}</span>
@@ -269,9 +273,11 @@ export function PreviewTicket({
         <p className="text-[0.8rem] opacity-70">
           {placed
             ? `Placed at ${istTime(placed.placed_at)}`
-            : expired
-              ? "This bill has expired."
-              : `Valid for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}, single use`}
+            : replaced
+              ? "Not ordered. A newer bill replaced this one."
+              : expired
+                ? "Not ordered. This bill has expired."
+                : `Valid for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}, single use`}
         </p>
         {placed && (
           <>

@@ -254,8 +254,10 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
   const panel = (
     <div className="flex flex-col gap-5">
       <ProfileStrip profile={profile} />
-      {order && <OrderTicket order={order} onChange={setOrder} />}
-      {(!order || FINAL_STATUSES.has(order.status) || cart.lines.length > 0) && <CartTicket cart={cart} />}
+      {order && <OrderTicket order={order} onChange={setOrder} onCancelled={() => speakOn && announce("Order cancelled")} />}
+      {(!order || FINAL_STATUSES.has(order.status) || cart.lines.length > 0) && (
+        <CartTicket cart={cart} besideOrder={!!order && !FINAL_STATUSES.has(order.status)} onEmpty={setCart} />
+      )}
       {cart.lines.length > 0 && <GroupShare cart={cart} onCart={setCart} onReviewBill={reviewBill} busy={busy} />}
     </div>
   );
@@ -304,7 +306,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
           aria-busy={busy}
         >
           {messages.length === 0 ? (
-            <Welcome name={name} suggestions={suggestions} onPick={send} />
+            <Welcome name={name} suggestions={suggestions} onPick={send} cart={cart} onCart={setCart} />
           ) : (
             <ol className="flex flex-col gap-5 pt-2">
               {messages.map((m, i) =>
@@ -344,6 +346,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                             key={part.toolCallId}
                             preview={pv}
                             placed={placed}
+                            replaced={!placed && derived.lastPreviewId !== pv.confirmation_id}
                             freshStamp={!!placed && !placedAtLoad.has(pv.confirmation_id)}
                           />
                         );
@@ -501,10 +504,46 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
   );
 }
 
-function Welcome({ name, suggestions, onPick }: { name: string; suggestions: string[]; onPick: (s: string) => void }) {
+function Welcome({
+  name,
+  suggestions,
+  onPick,
+  cart,
+  onCart,
+}: {
+  name: string;
+  suggestions: string[];
+  onPick: (s: string) => void;
+  cart: CartView;
+  onCart: (c: CartView) => void;
+}) {
+  const [emptying, setEmptying] = useState(false);
+  const leftover = cart.lines.length > 0 && cart.restaurant;
+  async function emptyCart() {
+    setEmptying(true);
+    try {
+      await api("/api/cart", { method: "DELETE" });
+      onCart(await api<CartView>("/api/cart"));
+    } catch {
+      // The cart panel still shows the dishes; the user can try again there.
+    } finally {
+      setEmptying(false);
+    }
+  }
   return (
     <div className="flex h-full flex-col justify-end gap-4 pb-2 sm:justify-center">
       <p className="text-2xl font-semibold sm:text-3xl">Hi {name.split(" ")[0]}. What are you in the mood for?</p>
+      {leftover && (
+        <div className="flex max-w-prose flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-paper px-3 py-2 text-[0.95rem] ring-1 ring-steel">
+          <span>
+            Your cart still has {cart.item_count} {cart.item_count === 1 ? "item" : "items"} from {cart.restaurant!.name} ({rupees(cart.total)}), not ordered. New
+            dishes from there are added to it.
+          </span>
+          <button type="button" onClick={emptyCart} disabled={emptying} className="font-semibold text-chili hover:underline disabled:opacity-60">
+            {emptying ? "Emptying…" : "Empty cart"}
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {suggestions.map((s) => (
           <button
