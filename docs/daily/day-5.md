@@ -32,6 +32,13 @@ ready to explain it.
   the menu.
 - **Changing the city on the profile** now clears the old street line.
 
+### Upgrades in the afternoon, on your request
+
+- **A new look:** indigo, marigold and rani pink instead of green, with a bandhani-dotted awning.
+- **Agent trace** under every Genie reply, opening into a waterfall of steps and tool calls.
+- **Live delivery map** on the order page and in Genie's side panel.
+- **An Evals page** on the site, built from the eval run's own log.
+
 ## 2. Code tour: a group order after "yes"
 
 1. `src/server/checkout.ts`, `placeOrder`: after the order row exists and before the cart is cleared,
@@ -73,7 +80,23 @@ the first and last are kept. `spokenOptions` does the same for tappable options,
 when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts these together, and the
 "Confirmed" effect runs before the reply reader so the reply queues behind it.
 
-## 6. What broke, and what I learned
+## 6. Code tour: the trace, the map and the evals page
+
+1. **Trace.** `src/app/api/chat/route.ts`: `messageMetadata` is called for every part of the stream.
+   `traceRecorder` (`src/agent/trace.ts`) notes each tool call and result, and on `finish-step` reads the
+   SDK's own numbers: `performance.stepTimeMs`, `responseTimeMs` and `toolExecutionMs` per tool call.
+   It returns the run so far, which goes out as metadata keyed by when the request started.
+   `src/components/genie/trace.tsx` draws it: bars placed by start time and width by duration, with the
+   number beside each bar.
+2. **Map.** `GET /api/orders/{id}/map` returns the restaurant's and the order's coordinates (your own
+   orders only). `src/components/delivery-map.tsx` scales both into the box (a degree of longitude is
+   shortened by cos(latitude)), draws a stepped route, and places the rider with the SVG path's
+   `getPointAtLength`, at the share of the way between "out for delivery" and "delivered".
+3. **Evals page.** `evals/publish.ts <log>` collects the TRANSCRIPT lines into
+   `src/data/evals-latest.json`; `src/app/evals/page.tsx` imports it, and `summarize` in
+   `src/lib/eval-results.ts` uses the same formulas as the run's report.
+
+## 7. What broke, and what I learned
 
 - **The confirmation check had a hole.** Writing "'yes but make it two' is not a yes" in the notes, I
   checked it against the code, and it was a yes. Writing explanations is a way of testing.
@@ -85,7 +108,7 @@ when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts the
   slow and then too fast, a leftover cart that looked like a second order. Each was correct code with a
   confusing result. Watching someone use it is a different kind of test.
 
-## 7. Questions to be ready for
+## 8. Questions to be ready for
 
 1. Why does `markGroupPlaced` run before `clearCart`, and what would go wrong the other way round?
 2. Why are the rate limits in Postgres and not in memory? What happens if that query fails?
@@ -97,3 +120,6 @@ when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts the
 8. Why is the spoken summary built in code and not by asking the model for one?
 9. Genie's "only add what the user chose" is an instruction, not code. What does guarantee that nothing
    unwanted is ordered?
+10. The trace has no timers around tool calls. Where do its durations come from?
+11. How does the map know where the rider is without any GPS?
+12. How can someone check that the Evals page isn't typed by hand?
