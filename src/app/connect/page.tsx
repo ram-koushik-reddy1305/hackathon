@@ -25,6 +25,7 @@ const TOOLS: Array<[string, string]> = [
   ["cancel_order", "Cancel before the kitchen starts cooking."],
   ["list_orders", "Your recent orders."],
   ["get_profile", "Your diet, allergies, city and budget."],
+  ["start_group_order", "Share the cart as a link; friends add their own dishes, checked against their own profiles."],
   ["suggest_dishes", "Ideas for right now, from the time of day and the weather where you are."],
   ["get_usual", "What you usually order, and tastes you asked to be remembered."],
   ["remember_preference", "Keep a taste or habit, like \u201cextra spicy\u201d."],

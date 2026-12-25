@@ -45,14 +45,15 @@ async function OrderList() {
         const live = !FINAL_STATUSES.has(o.status);
         return (
           <li key={o.order_id}>
-            <Link href={`/orders/${o.order_id}`} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-4 hover:bg-counter/60">
+            <Link
+              href={`/orders/${o.order_id}`}
+              className="grid gap-x-6 gap-y-1.5 px-5 py-4 hover:bg-counter/60 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline"
+            >
               <span className="min-w-0">
                 <span className="block font-semibold">{o.restaurant.name}</span>
-                <span className="block text-[0.95rem] text-muted">
-                  {o.lines.map((l) => `${l.quantity}× ${l.name}`).join(", ")}
-                </span>
+                <span className="line-clamp-2 text-[0.95rem] text-muted">{o.lines.map((l) => `${l.quantity}× ${l.name}`).join(", ")}</span>
               </span>
-              <span className="flex items-baseline gap-4 text-[0.95rem]">
+              <span className="flex items-baseline gap-4 text-[0.95rem] sm:justify-end">
                 <span
                   className={cx(
                     "rounded-full px-2.5 py-0.5 text-sm",

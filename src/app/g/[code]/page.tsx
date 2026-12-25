@@ -39,7 +39,15 @@ async function Group({ params }: { params: PageProps<"/g/[code]">["params"] }) {
     if (isTwiggyError(e)) return e;
     throw e;
   });
-  if (isTwiggyError(group)) return <Note title="This link doesn't work" detail={group.message} />;
+  if (isTwiggyError(group)) {
+    return (
+      <Note title="This link doesn't work" detail={`${group.message} Ask whoever sent it for a new one, or order for yourself.`}>
+        <Link href="/genie" className="rounded-md bg-leaf px-5 py-2.5 font-semibold text-paper hover:bg-leaf-deep">
+          Order with Genie
+        </Link>
+      </Note>
+    );
+  }
   return <GroupPicker initial={group} />;
 }
 

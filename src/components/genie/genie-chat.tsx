@@ -436,7 +436,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                 e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
               }}
               onKeyDown={onKeyDown}
-              placeholder={voice.listening ? "Listening\u2026" : derived.pending ? "Type yes or no" : "Ask for food, e.g. \u201cpaneer roll under \u20b9250\u201d"}
+              placeholder={voice.listening ? "Listening\u2026" : derived.pending ? "Type yes or no" : "What would you like to eat?"}
               aria-label="Message Genie"
               className="max-h-40 min-h-7 flex-1 resize-none bg-transparent py-1.5 leading-6 outline-none placeholder:text-muted/70"
             />

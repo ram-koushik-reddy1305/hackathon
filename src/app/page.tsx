@@ -21,6 +21,34 @@ const STEPS = [
   },
 ];
 
+/** The extras, so a first-time visitor knows they exist. Not a sequence, so no numbers. */
+const EXTRAS = [
+  {
+    title: "Order with friends",
+    body: "Share your cart as a link. Each friend adds their own dishes, checked against their own diet and allergies, and you confirm one bill.",
+  },
+  {
+    title: "What should I eat?",
+    body: "Genie suggests dishes for the time of day and the weather at your address, then asks one short question.",
+  },
+  {
+    title: "Hinglish, typed or spoken",
+    body: "\u201cKuch halka sa nashta chahiye\u201d works as well as English. Tap the mic to talk, and Genie can read its replies aloud.",
+  },
+  {
+    title: "Tickets in Claude and ChatGPT",
+    body: "Add Twiggy as an app and log in once. Bills and orders show up as Twiggy tickets right in the chat.",
+  },
+  {
+    title: "Your usual",
+    body: "Genie remembers what you usually order and the tastes you ask it to keep. Diet and allergies stay on your profile.",
+  },
+  {
+    title: "Live tracking",
+    body: "Genie and the order page update by themselves as the kitchen accepts, cooks and sends out your food.",
+  },
+];
+
 export default function Home() {
   const mcpUrl = `${siteUrl()}/mcp`;
   return (
@@ -107,6 +135,22 @@ export default function Home() {
         </figure>
       </section>
 
+      <section aria-labelledby="extras-h" className="border-y border-steel bg-paper">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
+          <h2 id="extras-h" className="text-2xl font-bold sm:text-3xl">
+            Also on the menu
+          </h2>
+          <ul className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+            {EXTRAS.map((e) => (
+              <li key={e.title} className="border-t border-dotted border-ink/30 pt-4">
+                <h3 className="font-ticket text-lg font-bold">{e.title}</h3>
+                <p className="mt-1.5 text-muted">{e.body}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
       <section aria-labelledby="connect-h" className="bg-leaf text-paper">
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:py-20">
           <div>
@@ -114,13 +158,14 @@ export default function Home() {
               Use it from the assistant you already have
             </h2>
             <p className="mt-4 max-w-xl text-lg text-paper/80">
-              One URL and a token. Works with Claude Desktop, Cursor, VS Code and any client that speaks MCP over HTTP.
+              Add Twiggy as an app in Claude or ChatGPT and log in, or give Cursor, VS Code and any other MCP client the server
+              URL and a token.
             </p>
             <Link
               href="/connect"
               className="mt-6 inline-flex h-11 items-center rounded-md bg-paper px-5 font-semibold text-leaf hover:bg-leaf-tint"
             >
-              Get a token
+              Connect an assistant
             </Link>
           </div>
           <pre className="overflow-x-auto rounded-lg bg-leaf-deep p-5 text-sm leading-relaxed text-paper/90 ring-1 ring-paper/15">
