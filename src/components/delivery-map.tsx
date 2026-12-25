@@ -157,7 +157,7 @@ export function DeliveryMap({ order, className }: { order: OrderView; className?
         </g>
         {/* Home. */}
         <g transform={`translate(${geo.to.x} ${geo.to.y})`}>
-          <circle r={7} className={cx("stroke-paper", order.status === "DELIVERED" ? "fill-sprout" : "fill-brand")} strokeWidth={2} />
+          <circle r={7} className={cx("stroke-paper", order.status === "DELIVERED" ? "fill-sprout" : "fill-stamp")} strokeWidth={2} />
         </g>
         {/* The rider. */}
         {moving && rider && (
