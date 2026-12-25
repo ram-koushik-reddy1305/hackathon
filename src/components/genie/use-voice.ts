@@ -144,6 +144,36 @@ function writeSpeakSetting(on: boolean) {
   speakListeners.forEach((l) => l());
 }
 
+/** Reading speeds to cycle through. Browsers' normal rate (1) sounds slow for short replies. */
+export const SPEAK_RATES = [1, 1.25, 1.5, 1.75] as const;
+const RATE_KEY = "twiggy:genie:speak-rate";
+const DEFAULT_RATE = 1.25;
+let rateFallback: number = DEFAULT_RATE;
+
+function readRate(): number {
+  try {
+    const v = Number(localStorage.getItem(RATE_KEY));
+    return (SPEAK_RATES as readonly number[]).includes(v) ? v : rateFallback;
+  } catch {
+    return rateFallback;
+  }
+}
+
+function writeRate(rate: number) {
+  rateFallback = rate;
+  try {
+    localStorage.setItem(RATE_KEY, String(rate));
+  } catch {
+    /* kept in memory instead */
+  }
+  speakListeners.forEach((l) => l());
+}
+
+/** Stop reading now: the user has moved on (sent a message, tapped an option, answered a card). */
+export function stopSpeaking() {
+  if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
 function subscribeSpeak(onChange: () => void) {
   speakListeners.add(onChange);
   window.addEventListener("storage", onChange);
@@ -169,6 +199,13 @@ export function speakable(text: string): string {
 /** "Read replies aloud": a switch remembered in this browser, and a way to say one reply. */
 export function useSpokenReplies() {
   const on = useSyncExternalStore(subscribeSpeak, readSpeakSetting, () => false);
+  const rate = useSyncExternalStore(subscribeSpeak, readRate, () => DEFAULT_RATE);
+
+  /** The next speed in the list; takes effect from the next sentence read. */
+  const faster = useCallback(() => {
+    const i = SPEAK_RATES.indexOf(readRate() as (typeof SPEAK_RATES)[number]);
+    writeRate(SPEAK_RATES[(i + 1) % SPEAK_RATES.length]);
+  }, []);
 
   const toggle = useCallback(() => {
     const next = !readSpeakSetting();
@@ -187,9 +224,9 @@ export function useSpokenReplies() {
     const voice = voices.find((v) => v.lang === "en-IN") ?? voices.find((v) => v.lang.startsWith("en-IN") || v.lang.startsWith("hi-IN"));
     if (voice) u.voice = voice;
     u.lang = voice?.lang ?? "en-IN";
-    u.rate = 1.05;
+    u.rate = readRate();
     synth.speak(u);
   }, []);
 
-  return { on, toggle, say };
+  return { on, toggle, say, rate, faster, stop: stopSpeaking };
 }

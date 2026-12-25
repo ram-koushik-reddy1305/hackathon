@@ -9,7 +9,7 @@ import { STATUS_LABEL, rupees } from "@/lib/format";
 import { forgetConversation, readSavedConversation, saveConversation } from "@/lib/genie-storage";
 import { conversationFor, isRestored, restoreOnce, settledMessages } from "./conversation";
 import { useLiveOrder } from "../use-live-order";
-import { useCanListen, useCanSpeak, useSpokenReplies, useVoiceInput } from "./use-voice";
+import { stopSpeaking, useCanListen, useCanSpeak, useSpokenReplies, useVoiceInput } from "./use-voice";
 import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, OrderProgress, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
 import { GroupShare } from "./group-share";
 import { CartTicket, OrderTicket, ProfileStrip } from "./side-panel";
@@ -164,6 +164,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
     (raw: string) => {
       const t = raw.trim();
       if (!t || busy) return;
+      stopSpeaking(); // the user has moved on; don't keep reading the old reply
       setNote(null);
       if (error) clearError();
       const pending = derived.pending;
@@ -219,6 +220,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
 
   function newChat() {
     stop();
+    stopSpeaking();
     setMessages([]);
     forgetConversation(userId);
     inputRef.current?.focus();
@@ -272,6 +274,17 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                   )}
                 </svg>
                 Read aloud
+              </button>
+            )}
+            {canSpeak && speakOn && (
+              <button
+                type="button"
+                onClick={spoken.faster}
+                title="Reading speed. Click for faster."
+                aria-label={`Reading speed ${spoken.rate} times. Click to change.`}
+                className="rounded-md px-2 py-1.5 text-sm font-medium tabular-nums text-leaf hover:bg-paper"
+              >
+                {spoken.rate}×
               </button>
             )}
             {messages.length > 0 && (
@@ -344,9 +357,10 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                               total={pv?.total}
                               restaurant={pv?.restaurant.name}
                               reason={part.approval?.requestReason}
-                              onDecide={(approved) =>
-                                addToolApprovalResponse({ id: part.approval!.id, approved, ...(approved ? {} : { reason: "The user chose not to place it." }) })
-                              }
+                              onDecide={(approved) => {
+                                stopSpeaking();
+                                addToolApprovalResponse({ id: part.approval!.id, approved, ...(approved ? {} : { reason: "The user chose not to place it." }) });
+                              }}
                             />
                           );
                         }
