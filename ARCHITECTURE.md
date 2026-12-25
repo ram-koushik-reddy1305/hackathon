@@ -425,11 +425,12 @@ while its bill said the kitchen starts at 6. Now the wait is real (it's scaled b
 order carries `scheduled_for` and a note, stays PLACED until the restaurant opens, and only then plays
 out at demo speed.
 
-### 42. The shared demo account starts each sign-in with an empty cart
+### 42. The shared demo account starts each sign-in as the README describes it
 Everyone who uses the README's demo login shares one account, and testing showed the next visitor
-seeing the last one's cart. A Better Auth hook (`databaseHooks.session.create.after`) now empties the
-demo account's cart and ends any group order at every sign-in; orders stay, as history, and other
-accounts are untouched. The login page says the account is shared and that "Start as a guest" gives a
-private one. *Trade-off:* two people signed in at the same moment still share a cart; a private copy per
-visitor would fix that, at the cost of the single shared login the brief asks for.
-
+seeing the last one's cart; a changed city, allergy or budget would have carried over the same way. A
+Better Auth hook (`databaseHooks.session.create.after`) now resets the demo account at every sign-in:
+Asha's profile (Indiranagar, Bengaluru, vegetarian, allergic to peanuts, ₹600), no remembered notes, an
+empty cart and no open group order. Orders stay, as history, and other accounts are untouched. The login
+page says the account is shared and that "Start as a guest" gives a private one. *Trade-off:* two people
+signed in at the same moment still share one account; a private copy per visitor would fix that, at the
+cost of the single shared login the brief asks for.

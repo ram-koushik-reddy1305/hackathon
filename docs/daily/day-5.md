@@ -82,7 +82,8 @@ reproduced before it was fixed. What changed:
   says when a dish in it no longer fits your diet or allergies.
 - **Restaurants that open later:** the order waits for the real opening time, even at demo speed, and
   says so ("Waiting for Tiffin Hub 10 to open at 6:00 pm").
-- **The shared demo account** starts every sign-in with an empty cart, and the login page says it's shared.
+- **The shared demo account** starts every sign-in as the README describes it (Asha's profile, no
+  notes, an empty cart), and the login page says it's shared.
 - **Screens:** the welcome box scrolls on small phones instead of hiding buttons; the bill and the
   approval card come into view when they arrive; Genie's own messages (busy, out of quota) reach you;
   a reply that stops early says so, with Try again; Cancel order and Empty cart ask first (Empty cart
@@ -175,7 +176,8 @@ when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts the
    which turns it back into real minutes, so only cooking and riding are sped up. `orderView` adds
    `scheduled_for` and `scheduled_note`.
 4. `src/server/auth.ts`: a Better Auth `databaseHooks.session.create.after` hook calls
-   `resetDemoCartOnSignIn` (`src/server/users.ts`), which does nothing unless the user is the demo account.
+   `resetDemoOnSignIn` (`src/server/users.ts`), which does nothing unless the user is the demo account;
+   for the demo account it restores Asha's profile, deletes the notes, empties the cart and ends any group.
 5. `src/components/genie/side-panel.tsx`, `ConfirmAction`: the two-step button used for Cancel order and
    Empty cart; focus goes to "Keep it", Escape backs out.
 6. `src/components/genie/genie-chat.tsx`: `pinned` remembers from the user's own scrolling whether they

@@ -3,11 +3,10 @@ import { setDbForTests } from "@/db/client";
 import { preferences } from "@/db/schema";
 import { DEMO_LOGIN } from "@/lib/demo";
 import { listPreferences } from "@/server/memory";
-import { getProfile, saveProfile } from "@/server/profiles";
-import { ensureDemoAccount, resetDemoCartOnSignIn } from "@/server/users";
+import { getProfile, requireProfile, saveProfile } from "@/server/profiles";
+import { ensureDemoAccount, resetDemoOnSignIn } from "@/server/users";
 import { loadCatalog } from "@/server/catalog";
 import { ops } from "@/server/operations";
-import { requireProfile } from "@/server/profiles";
 import { newUser, NOON_IST, testDb } from "../helpers";
 
 describe("demo account", () => {
@@ -41,7 +40,7 @@ describe("demo account", () => {
     expect(await listPreferences(db, user.id)).toEqual([]);
   });
 
-  it("starts every sign-in with an empty cart: the account is shared (found by testing)", async () => {
+  it("starts every sign-in as the README describes it: the account is shared (found by testing)", async () => {
     const db = await testDb();
     setDbForTests(db);
     await ensureDemoAccount(db);
@@ -63,14 +62,26 @@ describe("demo account", () => {
     await ops.add_to_cart.run(ctx, { dish_id: "D0001", quantity: 1, replace_cart: false });
     expect((await ops.view_cart.run(ctx)).lines).toHaveLength(1);
 
-    // ...and the next sign-in starts clean.
+    // ...moves Asha to Mumbai, drops her peanut allergy and leaves a note...
+    await saveProfile(db, userId, { displayName: "Someone", city: "Mumbai", diet: "nonveg", allergens: [], budget: 5000 });
+    await ops.remember_preference.run(ctx, { note: "likes it extra spicy" });
+
+    // ...and the next sign-in starts clean: Asha as the README describes her, no notes, an empty cart.
     await signIn();
     expect((await ops.view_cart.run(ctx)).lines).toEqual([]);
+    expect(await requireProfile(db, userId)).toMatchObject({
+      displayName: "Asha",
+      city: "Bengaluru",
+      diet: "veg",
+      allergens: ["peanut"],
+      budget: 600,
+    });
+    expect(await listPreferences(db, userId)).toEqual([]);
 
     // Nobody else's cart is touched.
     const other = await newUser({ diet: "veg", city: "Bengaluru" });
     await ops.add_to_cart.run(other, { dish_id: "D0001", quantity: 1, replace_cart: false });
-    expect(await resetDemoCartOnSignIn(other.db, other.userId)).toBe(false);
+    expect(await resetDemoOnSignIn(other.db, other.userId)).toBe(false);
     expect((await ops.view_cart.run(other)).lines).toHaveLength(1);
   });
 });

@@ -68,6 +68,12 @@ export async function ensureDemoAccount(db: Db): Promise<"created" | "reset"> {
       password: await hashPassword(DEMO_LOGIN.password),
     });
   }
+  await resetDemoProfile(db, userId);
+  return existing ? "reset" : "created";
+}
+
+/** Asha's profile as the README describes it, and no remembered notes from earlier visitors. */
+async function resetDemoProfile(db: Db, userId: string) {
   await saveProfile(db, userId, {
     displayName: "Asha",
     city: "Bengaluru",
@@ -77,19 +83,20 @@ export async function ensureDemoAccount(db: Db): Promise<"created" | "reset"> {
     allergens: ["peanut"],
     budget: 600,
   });
-  // Judges share this account: start each deploy without the last visitor's notes.
   await db.delete(preferences).where(eq(preferences.userId, userId));
-  return existing ? "reset" : "created";
 }
 
 /**
- * Everyone who tries the README's demo login shares this one account, so each sign-in starts with an
- * empty cart and no open group order instead of the last visitor's (found by testing: the second person's
- * Genie showed the first person's cart). Orders stay: they're history. Other accounts are untouched.
+ * Everyone who tries the README's demo login shares this one account, so each sign-in starts where the
+ * README says: Asha's profile, no remembered notes, an empty cart and no open group order, instead of
+ * whatever the last visitor left (found by testing: the second person's Genie showed the first person's
+ * cart, and a changed city or allergy would have carried over too). Orders stay: they're history.
+ * Other accounts are untouched.
  */
-export async function resetDemoCartOnSignIn(db: Db, userId: string, now = new Date()): Promise<boolean> {
+export async function resetDemoOnSignIn(db: Db, userId: string, now = new Date()): Promise<boolean> {
   const [u] = await db.select({ email: user.email }).from(user).where(eq(user.id, userId)).limit(1);
   if (u?.email !== DEMO_LOGIN.email) return false;
+  await resetDemoProfile(db, userId);
   await db.delete(cartItems).where(eq(cartItems.userId, userId));
   await db.update(carts).set({ restaurantId: null, updatedAt: now }).where(eq(carts.userId, userId));
   const { closeGroup } = await import("./group");

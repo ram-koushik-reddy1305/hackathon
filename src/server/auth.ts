@@ -28,12 +28,12 @@ function createAuth(db: Awaited<ReturnType<typeof getDb>>) {
     databaseHooks: {
       session: {
         create: {
-          // The shared demo account starts each sign-in with an empty cart (see resetDemoCartOnSignIn).
+          // The shared demo account starts each sign-in as the README describes it (see resetDemoOnSignIn).
           // Never blocks a sign-in: a failure here is logged and ignored.
           after: async (s) => {
             try {
-              const { resetDemoCartOnSignIn } = await import("./users");
-              await resetDemoCartOnSignIn(db, s.userId);
+              const { resetDemoOnSignIn } = await import("./users");
+              await resetDemoOnSignIn(db, s.userId);
             } catch (e) {
               console.error("[auth] demo reset failed:", e instanceof Error ? e.message : e);
             }
