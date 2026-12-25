@@ -59,8 +59,8 @@ Run 8 ran all 44 conversations with both agents: Genie 41/44 with no rule broken
 Run 9 re-ran the nine conversations behind those failures: Genie 9/9, the generic agent 8/9 with no
 rule broken. On intent 27 the generic agent made the same mistake again: on the yes it tried to add
 the dessert a second time, was refused with `ALREADY_ON_BILL`, and placed the ₹100 bill the user had
-seen. The two runs used up the day's quota for Genie's first model, so until 1:30 PM on the 26th
-Genie answers with its backup models, a little more slowly.
+seen. The runs used up the day's quota of the generic agent's first model, but not the live site's:
+the smoke test that followed was answered by Genie's first model as usual.
 
 ## 2. Code tour: a group order after "yes"
 

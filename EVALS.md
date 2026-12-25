@@ -135,9 +135,10 @@ The grader, the scripted user and the scenario scripts have their own unit tests
 
 Run 8 took 48 minutes. While it ran, three UI-only changes went live (the saffron and charcoal look,
 the map pin colour, and docs: 9f08d57, ee8b682, 4e38185). None of them touched the server, the MCP
-tools or Genie's instructions, so the run measured commit 6b8fca9's behaviour throughout. Runs 8 and 9
-together used up the day's 500 requests for `gemini-3.5-flash-lite`, Genie's first model, so until the
-reset at 13:30 IST on 26 Dec the live Genie answers with its fallback models, more slowly.
+tools or Genie's instructions, so the run measured commit 6b8fca9's behaviour throughout. By the end
+of run 9 the generic agent's key had used up the day's 500 requests for `gemini-3.5-flash-lite`. The
+live site's key had not: the smoke test after the docs deploy was answered by Genie's first model as
+usual.
 
 What the logs of run 4 showed, once they named the limits: this project's free tier allows **500
 requests a day** for each of the two lite models and **20** for each larger model, about 1,060 model
@@ -315,6 +316,7 @@ in 23 s. Gemini was quicker that time, so the switch wasn't needed; the tests co
   stand-in for an unknown agent, not a sample of all of them.
 - **Small numbers.** 43 conversations per mode; one run can move a few points either way, which is
   what pass^k is for.
-- **Shared quota.** Genie-mode runs go through the live site, so they use its quota, and the generic
-  agent's key appears to share the same Google project (both ran out within minutes of each other).
-  Big runs are kept away from times the site is being judged.
+- **Shared quota.** Genie-mode runs go through the live site, so they use its quota. On 23 Dec the
+  generic agent's key seemed to share the same Google project (both ran out within minutes of each
+  other); on 25 Dec it ran out of its first model while the live Genie still answered with it, so they
+  may be separate. Either way, big runs are kept away from times the site is being judged.
