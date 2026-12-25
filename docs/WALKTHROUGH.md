@@ -162,8 +162,7 @@ Use a fresh incognito window: https://hackathon-phi-teal.vercel.app
 2. **Log in with the demo account** (Asha: vegetarian, allergic to peanuts, ₹600 per order,
    Indiranagar, Bengaluru).
 3. **Act (1 min).** "Something spicy under 300." Genie searches straight away. Point at the tool calls
-   shown in the chat and at the cart panel on the right. Open **Trace** under the reply: each step's
-   model time and each tool call, with tokens and cost. Pick one.
+   shown in the chat and at the cart panel on the right. Pick one.
 4. **Edit (30 s).** "Make it two", then "swap it for something less spicy".
 5. **Ask (30 s).** New chat, "something nice": suggestions for the time and weather, one question,
    tappable options.
@@ -175,8 +174,7 @@ Use a fresh incognito window: https://hackathon-phi-teal.vercel.app
    House 41 wrote, and what assistants see.
 9. **Any assistant (40 s).** The Connect page: the server URL, adding Twiggy to Claude or ChatGPT
    with a login, personal tokens, and the tool list.
-10. **Evals (30 s).** The Evals page on the site: a receipt per agent, a square per conversation,
-    and both transcripts of any conversation side by side.
+10. **Evals (30 s).** The table at the top of EVALS.md, and one transcript in the Actions log.
 
 If there's time: a group order in two browser windows, voice (the mic button), or Hinglish ("kuch
 teekha chahiye, 300 ke andar").
@@ -280,18 +278,13 @@ and the details are on screen. The summary is cut from the reply in code (first 
 dish names, no sizes or prices), with no second AI call, so it adds no delay or cost and can't say
 anything the reply didn't (`gist` in `src/components/genie/use-voice.ts`).
 
-**How does the trace work?** The AI SDK already measures each step: time waiting for the model, time in
-each tool, tokens. `src/agent/trace.ts` collects that from the stream and the chat route sends it as
-message metadata after every step, so the trace fills in while the reply streams. No extra calls, and
-no inputs or outputs in it, only names, times, tokens and refusal codes.
-
 **Is the map real?** The two points are: the restaurant's coordinates and the address the order was
 placed to. The streets are drawn, so there's no map service, key or tiles. The rider is placed by the
 order's own timeline, the same one the status comes from, so the map can't disagree with the ticket.
 
-**Where do the numbers on the Evals page come from?** From the run's own log: each conversation is
-logged as a TRANSCRIPT line, `evals/publish.ts` turns them into a JSON file, and the page computes the
-same numbers the run's report does. It links to the run and the commit.
+**What happens if I move city with things in my cart?** Restaurants deliver only within their own city,
+and the server enforces it: the cart says it can't be delivered, and no bill can be made, until you empty
+it. Orders already placed keep the address they were placed to.
 
 **Rate limits?** Counted in Postgres, so they hold across serverless instances, with one atomic
 upsert per request. They're generous on purpose, and if the limiter itself fails the request goes

@@ -339,17 +339,7 @@ dishes to choose from. This came from testing: "Would you like to check out Dosa
 sounds like paying. *Trade-off:* it's an instruction, not code, so it can't be guaranteed; what is
 guaranteed is that nothing is ordered without a yes to a bill listing the dish.
 
-### 34. The trace comes from the stream the SDK already makes
-Every Genie reply carries its trace as message metadata: per step, the model that answered, the time
-waiting for it, its tokens, and each tool call with its duration and result (refusals with their code).
-The AI SDK already measures all of this per step (`performance.stepTimeMs`, `responseTimeMs`,
-`toolExecutionMs`), so `src/agent/trace.ts` only collects it from the stream; no extra calls, no timers
-around tools. It's sent after every step, so the trace fills in while the reply streams, and keyed by
-request, so a turn continued after an approval card keeps both parts. It holds names, times, token
-counts and codes, never inputs or outputs. *Trade-off:* it lives in the browser's saved chat, not in
-the database; the server-side audit log (`tool_calls`) remains the record.
-
-### 35. A drawn map instead of a map service
+### 34. A drawn map instead of a map service
 The delivery map places the restaurant and the order's address by their real coordinates on a drawn
 city grid, with the route as a stepped line and the rider placed along it by the order's own timeline:
 waiting at the restaurant until it's out for delivery, then moving at a steady pace to arrive on the
@@ -357,16 +347,20 @@ promised minute. No map service, key, tiles or third-party requests, and it can'
 status above it, because both come from the same timeline. *Trade-off:* the streets aren't real; the
 distance shown is the road estimate used for the ETA.
 
-### 36. The evals page is built from the run's own log
-`evals/publish.ts` turns the TRANSCRIPT lines of a GitHub Actions eval run into
-`src/data/evals-latest.json`, and `/evals` computes its numbers with the same definitions as the run's
-report (`src/lib/eval-results.ts`). So the page shows exactly what was run, with a link to the run and
-the commit, and nothing on it is typed by hand. *Trade-off:* publishing is a manual step after a run.
+### 35. Saffron and charcoal, chosen from three
+The first look used curry-leaf green throughout, and Koushik found it plain; an indigo version didn't
+land either. So instead of guessing a third time, three looks were rendered side by side from the same
+pages (the colours are design tokens, so a look is a handful of values), and he picked saffron and
+charcoal: a kitchen at night. A charcoal shop front lit by a saffron glow for the header, the home page's
+opening, Genie's welcome and the login page; saffron for what to press; crimson for refusals, so they
+don't blur into the saffron brand; and rani pink for the CONFIRMED stamp. Green is kept for what Indians
+read as green: the veg mark and "done". Every text and colour pair was checked for contrast.
 
-### 37. Indigo, marigold and rani pink
-The first look used curry-leaf green throughout; it read as plain. The palette is now the colours of
-Indian block prints, festival marigolds and wedding cards: deep indigo for the brand, marigold for what
-to press on dark backgrounds, rani pink for the CONFIRMED stamp, on a pale indigo-white page. The header,
-the home page's opening, Genie's welcome and the login page share an awning dotted like bandhani cloth.
-Green is kept for what Indians read as green: the veg mark and "done". The tokens are named for what
-they are (`brand`, `marigold`), and every text and colour pair was checked for contrast.
+### 36. Restaurants deliver only within their own city
+Search only ever showed restaurants in the user's city, but nothing stopped a dish from another city
+going into the cart by id, and a user who moved city kept a cart that could still be billed, with a
+delivery time of days. Now `add_to_cart` refuses a dish from another city (`OUT_OF_DELIVERY_AREA`, with a
+hint to search the user's city), `preview_order` refuses a cart from a city the user has left, and the
+cart says why, with no delivery time. Orders already placed keep the address they were placed to. A
+test of scheduled orders turned out to have been ordering a Hyderabad restaurant to Bengaluru; it now
+orders from Hyderabad.
