@@ -86,6 +86,18 @@ async function main() {
   check("health + database", health.status === 200 && health.json.restaurants === 120 && health.json.dishes === 3000,
     `${health.status}, ${health.json.restaurants} restaurants, ${health.json.dishes} dishes, commit ${health.json.commit}, ${health.ms} ms`);
 
+  // A fresh browser with no cookies, like a judge opening the link in an incognito window.
+  const pages = await Promise.all(
+    ["/", "/login", "/signup", "/connect"].map(async (path) => {
+      const res = await fetch(`${BASE}${path}`);
+      return { path, status: res.status, html: await res.text() };
+    }),
+  );
+  check("public pages open in a fresh browser", pages.every((p) => p.status === 200 && p.html.includes("Twiggy")), pages.map((p) => `${p.path} ${p.status}`).join(", "));
+  const gated = await fetch(`${BASE}/genie`, { redirect: "manual" });
+  const goesTo = gated.headers.get("location") ?? "";
+  check("Genie sends a fresh browser to log in", gated.status >= 300 && gated.status < 400 && goesTo.includes("/login"), `${gated.status} to ${goesTo.replace(BASE, "")}`);
+
   const tok = await call("POST", "/api/eval/token", { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 1500 });
   check("POST /api/eval/token", tok.status === 200 && typeof tok.json.token === "string", `${tok.status}, ${tok.ms} ms`);
   const token = tok.json.token as string;

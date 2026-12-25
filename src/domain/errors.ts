@@ -31,7 +31,7 @@ export const ERROR_CODES = {
   },
 
   CANCEL_NOT_ALLOWED: { http: 409, hint: "Orders can be cancelled only before the restaurant starts preparing them." },
-  RATE_LIMITED: { http: 429, hint: "Too many requests. Wait a few seconds and retry." },
+  RATE_LIMITED: { http: 429, hint: "Too many requests. Wait retry_after_s seconds, then try again." },
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

@@ -383,3 +383,13 @@ export const toolCalls = pgTable(
   },
   (t) => [index("tool_calls_user_idx").on(t.userId, t.createdAt)],
 );
+
+/**
+ * Request counters for rate limits (server/rate-limit.ts): one row per key,
+ * such as "chat:<user id>" or "eval-token:<ip>", counting the current fixed window.
+ */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  count: integer("count").notNull(),
+});

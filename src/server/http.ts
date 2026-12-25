@@ -11,7 +11,10 @@ import { resolveToken } from "./tokens";
 export function errorResponse(e: unknown): Response {
   // Next.js signals "render this route at request time" by throwing; let those through.
   unstable_rethrow(e);
-  if (isTwiggyError(e)) return Response.json({ error: e.toJSON() }, { status: e.httpStatus });
+  if (isTwiggyError(e)) {
+    const retry = e.code === "RATE_LIMITED" ? e.details?.retry_after_s : undefined;
+    return Response.json({ error: e.toJSON() }, { status: e.httpStatus, headers: typeof retry === "number" ? { "retry-after": String(retry) } : undefined });
+  }
   if (e instanceof ZodError) {
     const err = new TwiggyError("VALIDATION_ERROR", "The request is invalid.", {
       issues: e.issues.map((i) => ({ path: i.path.join("."), message: i.message })),

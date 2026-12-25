@@ -7,6 +7,7 @@ import { formatIst } from "@/domain/hours";
 import { authenticate, errorResponse, readJson } from "@/server/http";
 import { createContext } from "@/server/context";
 import { getUsual } from "@/server/memory";
+import { enforce, LIMITS } from "@/server/rate-limit";
 import { mintGenieToken } from "@/server/tokens";
 
 export const maxDuration = 60;
@@ -21,6 +22,7 @@ export async function POST(req: Request) {
   try {
     const userId = await authenticate(req);
     const ctx = await createContext(userId); // fails with PROFILE_REQUIRED if there's no profile yet
+    await enforce(ctx.db, `chat:${userId}`, LIMITS.chat, "You're sending messages faster than Genie can answer them.");
     const remembered = await getUsual(ctx);
     const { messages } = (await readJson(req)) as { messages: UIMessage[] };
 

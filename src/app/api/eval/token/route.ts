@@ -1,5 +1,6 @@
 import { getDb } from "@/db/client";
 import { errorResponse, readJson } from "@/server/http";
+import { clientIp, enforce, LIMITS } from "@/server/rate-limit";
 import { createEvalUser } from "@/server/users";
 
 /**
@@ -9,7 +10,9 @@ import { createEvalUser } from "@/server/users";
  */
 export async function POST(req: Request) {
   try {
-    const { token } = await createEvalUser(await getDb(), await readJson(req));
+    const db = await getDb();
+    await enforce(db, `eval-token:${clientIp(req.headers)}`, LIMITS.evalToken, "Too many test users from this address.");
+    const { token } = await createEvalUser(db, await readJson(req));
     return Response.json({ token });
   } catch (e) {
     return errorResponse(e);
