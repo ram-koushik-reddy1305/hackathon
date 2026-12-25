@@ -48,11 +48,36 @@ export function TicketSteps({ status, timeline }: { status: string; timeline: Ar
 }
 
 /** Violet rubber-stamp ink. `fresh` plays the stamp-down motion once. */
+/** Petal colours for the burst around a fresh stamp: marigold, rani and a pale marigold. */
+const PETALS = ["var(--color-marigold)", "var(--color-stamp)", "#ffd27a"];
+
 export function Stamp({ title = "CONFIRMED", sub, fresh, className }: { title?: string; sub?: string; fresh?: boolean; className?: string }) {
   return (
-    <div className={cx("stamp", className)} data-fresh={fresh ? "" : undefined} role="img" aria-label={sub ? `${title}, ${sub}` : title}>
-      <span className="text-[1.85rem]">{title}</span>
-      {sub && <span className="text-[0.75rem] font-bold tracking-[0.16em]">{sub}</span>}
+    <div className={cx("inline-block", className)}>
+      <div className="relative">
+        <div className="stamp" data-fresh={fresh ? "" : undefined} role="img" aria-label={sub ? `${title}, ${sub}` : title}>
+          <span className="text-[1.85rem]">{title}</span>
+          {sub && <span className="text-[0.75rem] font-bold tracking-[0.16em]">{sub}</span>}
+        </div>
+        {/* An order just confirmed: a handful of marigold and rani petals as the stamp lands. */}
+        {fresh && (
+          <span className="petals" aria-hidden>
+            {Array.from({ length: 14 }, (_, i) => (
+              <i
+                key={i}
+                style={
+                  {
+                    "--a": `${i * (360 / 14)}deg`,
+                    "--d": `${46 + (i % 3) * 16}px`,
+                    "--spin": `${i % 2 ? 140 : -140}deg`,
+                    "--petal": PETALS[i % 3],
+                  } as React.CSSProperties
+                }
+              />
+            ))}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
