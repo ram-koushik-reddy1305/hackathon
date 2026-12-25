@@ -8,7 +8,7 @@ Built for India AI Open, Round 2 (AI Engineer, Build).
 
 **Live:** https://hackathon-phi-teal.vercel.app
 
-> Status: **Day 4 of 6, feature-complete.** Every mandatory and good-to-have item is live, plus all four
+> Status: **Day 5 of 6, feature freeze.** Every mandatory and good-to-have item is live, plus all four
 > bonus items (Hinglish, time and weather suggestions, voice, group orders), the MCP Apps order card and
 > OAuth connector login. After every deploy a smoke test runs the real ordering flow against the live
 > site, including one full Genie turn, the ₹2,000 rule, live tracking and OAuth discovery. Evals:
@@ -30,7 +30,7 @@ guest.
 ```bash
 npm install
 npm run db:setup   # creates tables and loads the dataset into an embedded Postgres (.pglite/)
-npm test           # 113 tests: rules, dataset traps, injection filter, search, checkout, HTTP, MCP, Genie
+npm test           # 194 tests: rules, dataset traps, injection filter, search, checkout, HTTP, MCP, Genie, OAuth, evals
 npm run dev        # http://localhost:3000
 ```
 
@@ -161,12 +161,14 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | Bonus: group orders | ✅ Share the cart; friends add their own dishes, each checked against their own profile; a friend's change after the preview needs a new bill and a new yes |
 | Extra: MCP Apps order card | ✅ The bill, cart and order as a Twiggy ticket in Claude, ChatGPT and other MCP Apps hosts |
 | Extra: OAuth connector login | ✅ Add Twiggy as a connector: discovery, registration, PKCE login with consent, rotating refresh tokens, disconnect |
+| Engineering | ✅ CI on every push (typecheck, lint, 194 tests); migrations and seed on every deploy, then a 25-step live smoke test; rate limits kept in Postgres; secrets only in Vercel and GitHub, none in the repository or its history |
 
 ## Documents
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): components, data model, decisions and trade-offs
 - [EVALS.md](EVALS.md): how the evals work, the latest results, and the failures they found
 - [docs/DATA_NOTES.md](docs/DATA_NOTES.md): traps found in the dataset and what "correct" means per intent
+- [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md): notes for the walkthrough: the three topics, numbers, a demo script, likely questions, a code map
 - [docs/PLAN.md](docs/PLAN.md): the day-by-day plan
 - [docs/daily/](docs/daily/): a short code tour for each day's work
 
@@ -197,3 +199,8 @@ the work happens.
 | 4 | Claude | The MCP Apps order card | An MCP test that reads the resource and the tool metadata; the card rendered in a fake host for a bill, an order and a refusal |
 | 4 | Claude | OAuth connector login (metadata, registration, PKCE, tokens, consent, disconnect) | 9 tests on the flows and their failure modes, the routes end to end, a browser run of the whole flow, a live smoke check of discovery |
 | 4 | Claude | Group orders with per-eater guardrails | 5 server tests (diet per eater, a friend's change invalidates the bill, closing), and a two-browser run |
+| 5 | Claude | Group orders: a "Review the bill" button for the host; friends' pages refresh by themselves and follow the order once it's placed | Server tests for placed, stopped and expired groups; a three-browser run (host and two friends) with the friend's page changing without a reload |
+| 5 | Claude | Hardening: rate limits kept in Postgres, a scan of the repository and its whole history for secrets, smoke checks from a fresh browser | 5 rate-limit tests (windows, concurrent requests, failing open) and a local run past each limit; the scan found nothing; the new smoke checks pass live |
+| 5 | Claude | A UI pass over every page at desktop and phone sizes: 404 and error pages, the order page's items, the orders list, the landing page's extras | Before-and-after screenshots of every page |
+| 5 | Claude | Found while writing the walkthrough notes that "yes but make it two" passed Genie's confirmation check; such messages now count as "not yet" | 11 new cases in the confirmation tests, including the exact phrases the bill's button and the evals send |
+| 5 | Claude | Wrote the walkthrough cheat sheet (docs/WALKTHROUGH.md) | Every claim names the file it comes from, so each can be checked against the code; the yes-check bug above came out of that checking |

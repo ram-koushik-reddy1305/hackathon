@@ -1,7 +1,7 @@
 # Architecture
 
-> Status: Day 4. Everything in the brief is live, plus the bonus items (Hinglish, time and weather
-> suggestions, voice, group orders), the MCP Apps order card and OAuth connector login.
+> Status: Day 5, feature freeze. Everything in the brief is live, plus the bonus items (Hinglish, time
+> and weather suggestions, voice, group orders), the MCP Apps order card and OAuth connector login.
 
 ## The one-paragraph version
 
@@ -70,6 +70,7 @@ erDiagram
   oauth_clients ||--o{ oauth_codes : "one-time codes"
   profiles ||--o{ group_orders : hosts
   group_orders ||--o{ group_items : "friends' picks"
+  group_orders |o--o| orders : "becomes, when placed"
 
   restaurants { text id PK "R001" text description "sanitized" text description_raw "never served" bool is_open text open_hours }
   dishes { text id PK "D0001" text veg_type bool jain_friendly int spice_level text_array allergens int price int prep_minutes }
@@ -106,8 +107,10 @@ checked in its source before relying on this.)
 ### 4. Prompt-injection defence in layers
 1. **Clean at the door:** restaurant text is sanitized at seed time; injected sentences never reach a model.
 2. **No dangerous capabilities:** no tool can change the delivery address; ordering needs a confirmation id.
-3. **Label the rest:** tools return restaurant text as data, and server instructions tell clients to treat it so *(planned)*.
-4. **Agent gate:** Genie only executes `place_order` after an explicit "yes" from the user, checked in code *(planned)*.
+3. **Label the rest:** the server's instructions tell every client that restaurant names and descriptions are
+   data written by restaurants, never instructions.
+4. **Agent gate:** Genie only executes `place_order` after an explicit "yes" from the user, checked in code
+   (decision 16).
 
 This follows the "design patterns for securing LLM agents" idea (Beurer-Kellner et al., 2025): limit
 what injected text could make the agent *do*, rather than hoping the model ignores it.
@@ -146,8 +149,8 @@ them: the text starts with the stable code and ends with a hint about what to do
 `instructions` restate the safety rules for *any* client, since the judges' tests bring their own agent.
 
 ### 11. One operations table for REST and MCP
-`src/server/operations.ts` defines every operation once (input schema + function). The REST routes are
-thin wrappers around it, and the MCP tools will be too. *Trade-off:* agents see snake_case inputs even in
+`src/server/operations.ts` defines every operation once (input schema + function). The REST routes and
+the MCP tools are thin wrappers around it. *Trade-off:* agents see snake_case inputs even in
 the REST API, which is slightly unusual, but there is exactly one definition of each rule-bearing action.
 
 ### 12. Search runs in memory
@@ -282,3 +285,31 @@ changing their pick after the preview invalidates the confirmation id: a new bil
 picks live in their own table and join the host's cart only when it's read, so single-person carts work
 exactly as before. *Trade-off:* the host pays and confirms for everyone; friends can't confirm their own
 part, and the ₹2,000 second confirmation applies to the group total.
+
+### 29. Friends see the order, not the bill
+When the host places a group order, the group keeps the order's id and the friends' picks. A friend's
+page refreshes by itself (every 10 s while the group is open, then every 20 s until delivery) and shows
+the order's status and arrival time. It doesn't show the order id, the bill or the address line: only
+the host can track or cancel the order, and the host pays. A stopped link and an expired one say which.
+*Trade-off:* polling rather than the event stream, because a friend's page is opened rarely and only
+for minutes; the order page's server-sent events stay for the person who placed it.
+
+### 30. Rate limits in Postgres, generous, and failing open
+Serverless instances don't share memory, so an in-memory counter would start from zero in every new
+instance. The counters live in Postgres instead: one row per key (`chat:<user>`, `mcp:<user>`,
+`eval-token:<address>`, `oauth-register:<address>`) and one atomic upsert per request, counting fixed
+windows. Limits: Genie 20 turns a minute per user, `/mcp` 300 requests a minute per user (Genie's own
+calls included), 120 test users per 10 minutes per address, 30 app registrations an hour per address.
+They're set well above what an agent at work or a test harness needs, because blocking the judges'
+tests would cost far more than a flood. Past a limit the answer is 429 with `Retry-After`; if the
+limiter itself fails, the request goes through. Sign-in and sign-up keep Better Auth's own limit (3
+per 10 seconds per address). *Trade-off:* one extra database round trip per request, about 10–30 ms
+on Neon.
+
+### 31. A yes that asks for a change is not a yes
+Genie's gate (decision 16) needs the user's latest message to be an explicit yes. "Yes but make it
+two" or "ok, add a coke" used to count, which could place the bill as shown when the user wanted it
+changed. Messages with words that ask for something different (but, add, also, more, without,
+instead; aur, bhi, lekin in Hinglish) now count as "not yet": Genie changes the cart and shows a new
+bill. *Trade-off:* a rare plain yes with one of those words ("yes, can't wait any more") needs a
+second yes; a wrong order would cost more.
