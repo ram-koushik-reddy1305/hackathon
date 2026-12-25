@@ -147,7 +147,7 @@ Two more if they want another:
 | Credentials | personal tokens `twg_` (256 bits, stored only as SHA-256); OAuth access tokens 1 hour, refresh tokens 30 days and rotated; Genie's own token 10 minutes, HMAC-signed |
 | ETA | slowest dish's prep time + travel (straight-line distance × 1.3 at 24 km/h) |
 | Order status | a pure function of time, no background jobs; 10× speed on the live site |
-| Rate limits | Genie 20 turns a minute per user; `/mcp` 300 requests a minute per user; test users 120 per 10 minutes per address |
+| Rate limits | Genie 30 turns a minute per user; `/mcp` 600 requests a minute per user; test users 120 per 10 minutes per address |
 | Model | Gemini free tier, 5 models in a chain, 12 s to start answering or the next takes over; about 1,060 calls a day, reset at 13:30 IST |
 
 ## A five-minute demo

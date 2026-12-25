@@ -298,10 +298,11 @@ for minutes; the order page's server-sent events stay for the person who placed 
 Serverless instances don't share memory, so an in-memory counter would start from zero in every new
 instance. The counters live in Postgres instead: one row per key (`chat:<user>`, `mcp:<user>`,
 `eval-token:<address>`, `oauth-register:<address>`) and one atomic upsert per request, counting fixed
-windows. Limits: Genie 20 turns a minute per user, `/mcp` 300 requests a minute per user (Genie's own
-calls included), 120 test users per 10 minutes per address, 30 app registrations an hour per address.
-They're set well above what an agent at work or a test harness needs, because blocking the judges'
-tests would cost far more than a flood. Past a limit the answer is 429 with `Retry-After`; if the
+windows. Limits: Genie 30 turns a minute per user, `/mcp` 600 requests a minute per user (Genie's own
+calls included, about ten a turn), 120 test users per 10 minutes per address, 30 app registrations an
+hour per address. They're set well above what an agent at work or a test harness needs, even with
+several people sharing the demo account, because blocking the judges' tests would cost far more than a
+flood. Past a limit the answer is 429 with `Retry-After`; if the
 limiter itself fails, the request goes through. Sign-in and sign-up keep Better Auth's own limit (3
 per 10 seconds per address). *Trade-off:* one extra database round trip per request, about 10–30 ms
 on Neon.

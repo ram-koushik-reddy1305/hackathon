@@ -18,10 +18,10 @@ export interface Limit {
 }
 
 export const LIMITS = {
-  /** Genie turns per user per minute. Each turn can make several model calls. */
-  chat: { max: 20, windowS: 60 },
-  /** MCP requests per user per minute, Genie's own included. */
-  mcp: { max: 300, windowS: 60 },
+  /** Genie turns per user per minute. Each turn can make several model calls. The demo account is shared. */
+  chat: { max: 30, windowS: 60 },
+  /** MCP requests per user per minute, Genie's own included (a Genie turn makes about ten). */
+  mcp: { max: 600, windowS: 60 },
   /** Test users per address per 10 minutes, from POST /api/eval/token. */
   evalToken: { max: 120, windowS: 600 },
   /** App registrations per address per hour (an app registers once per connection). */

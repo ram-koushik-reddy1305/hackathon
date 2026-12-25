@@ -62,7 +62,7 @@ button and the evals' scripted user send, so those still count.
 
 1. Why does `markGroupPlaced` run before `clearCart`, and what would go wrong the other way round?
 2. Why are the rate limits in Postgres and not in memory? What happens if that query fails?
-3. Why is the `/mcp` limit 300 a minute when an agent makes about 10 calls a task?
+3. Why is the `/mcp` limit 600 a minute when an agent makes about 10 calls a task?
 4. What can a friend see about the host's order, and why not more?
 5. Why is "yes but make it two" refused even though it contains "yes"? What does it cost?
 6. How would you know if a secret had been committed and then deleted in a later commit?
