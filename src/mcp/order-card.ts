@@ -24,7 +24,7 @@ export const ORDER_CARD_HTML = /* html */ `<!doctype html>
 <style>
   :root {
     --paper: #ffffff; --ink: #1c2420; --muted: #5d6b63; --rule: #c9d2cc;
-    --brand: #3730a3; --chili: #c62f2f; --chili-tint: #fbeaea; --turmeric: #b7791f; --stamp: #c2185b;
+    --brand: #b4440c; --chili: #c81d3e; --chili-tint: #fde8ec; --turmeric: #b7791f; --stamp: #c2185b;
     --mono: "Courier Prime", "Courier New", ui-monospace, monospace;
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   }

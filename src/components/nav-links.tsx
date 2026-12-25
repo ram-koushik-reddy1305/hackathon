@@ -8,7 +8,6 @@ const LINKS = [
   { href: "/genie", label: "Genie" },
   { href: "/orders", label: "Orders" },
   { href: "/connect", label: "Connect", long: "Connect an assistant" },
-  { href: "/evals", label: "Evals" },
 ];
 
 function Links({ active }: { active: string | null }) {

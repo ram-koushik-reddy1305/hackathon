@@ -40,8 +40,15 @@ async function GenieLoader() {
       initialCart={cart}
       initialOrder={active}
       suggestions={suggestionsFor(ctx.now, ctx.profile, ctx.catalog)}
+      greeting={greetingFor(ctx.now)}
     />
   );
+}
+
+/** "Good morning" and so on, by the time in India. */
+function greetingFor(now: Date): string {
+  const hour = Number(new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", hour12: false }).format(now));
+  return hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : hour >= 17 && hour < 22 ? "Good evening" : "Hungry late";
 }
 
 /**

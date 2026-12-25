@@ -25,6 +25,8 @@ interface Props {
   initialCart: CartView;
   initialOrder: OrderView | null;
   suggestions: string[];
+  /** "Good evening", by the time in India, worked out on the server so the page and the browser agree. */
+  greeting: string;
 }
 
 function textOf(m: UIMessage): string {
@@ -77,7 +79,7 @@ function friendlyError(e: Error): string {
   return "Something went wrong while Genie was replying.";
 }
 
-export function GenieChat({ userId, name, profile, initialCart, initialOrder, suggestions }: Props) {
+export function GenieChat({ userId, name, profile, initialCart, initialOrder, suggestions, greeting }: Props) {
   // The conversation outlives this page: see conversation.ts for why.
   const [chat] = useState(() => conversationFor(userId));
   const { messages, sendMessage, status, stop, error, regenerate, clearError, addToolApprovalResponse, setMessages } = useChat({ chat });
@@ -310,7 +312,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
           aria-busy={busy}
         >
           {messages.length === 0 ? (
-            <Welcome name={name} suggestions={suggestions} onPick={send} cart={cart} onCart={setCart} />
+            <Welcome name={name} greeting={greeting} suggestions={suggestions} onPick={send} cart={cart} onCart={setCart} />
           ) : (
             <ol className="flex flex-col gap-5 pt-2">
               {messages.map((m, i) =>
@@ -511,12 +513,14 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
 
 function Welcome({
   name,
+  greeting,
   suggestions,
   onPick,
   cart,
   onCart,
 }: {
   name: string;
+  greeting: string;
   suggestions: string[];
   onPick: (s: string) => void;
   cart: CartView;
@@ -535,38 +539,75 @@ function Welcome({
       setEmptying(false);
     }
   }
+  const [first, ...rest] = suggestions;
   return (
     <div className="flex h-full flex-col justify-end pb-2 sm:justify-center">
-      <div className="awning-pattern flex flex-col gap-4 rounded-2xl px-5 py-6 shadow-[0_18px_40px_-24px_rgb(31_26_102/0.7)] sm:px-7 sm:py-8">
-        <p className="text-2xl font-semibold sm:text-3xl">Hi {name.split(" ")[0]}. What are you in the mood for?</p>
-        {leftover && (
-          <div className="flex max-w-prose flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-paper px-3 py-2 text-[0.95rem] text-ink">
-            <span>
-              {cart.warnings.find((w) => w.code === "OUT_OF_DELIVERY_AREA")?.message ??
-                `Your cart still has ${cart.item_count} ${cart.item_count === 1 ? "item" : "items"} from ${cart.restaurant!.name} (${rupees(cart.total)}), not ordered. New dishes from there are added to it.`}
-            </span>
-            <button type="button" onClick={emptyCart} disabled={emptying} className="font-semibold text-chili hover:underline disabled:opacity-60">
-              {emptying ? "Emptying…" : "Empty cart"}
-            </button>
+      <div className="awning-pattern relative overflow-hidden rounded-3xl px-6 py-7 shadow-[0_24px_60px_-30px_rgb(31_28_25/0.75)] ring-1 ring-paper/10 sm:px-9 sm:py-9">
+        <SteamingBowl className="pointer-events-none absolute right-7 bottom-7 hidden w-40 text-marigold/85 sm:block" />
+        <div className="relative flex flex-col gap-5 sm:pr-40">
+          <div>
+            <p className="font-medium text-marigold">
+              {greeting}, {name.split(" ")[0]}
+            </p>
+            <p className="mt-1 text-[clamp(1.6rem,3.2vw,2.25rem)] leading-tight font-bold tracking-[-0.01em]">What are you in the mood for?</p>
           </div>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {suggestions.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => onPick(s)}
-              className="rounded-full border border-paper/30 bg-paper/10 px-3.5 py-1.5 text-left text-[0.95rem] text-paper backdrop-blur-sm transition-colors hover:border-marigold hover:bg-marigold hover:text-ink"
-            >
-              {s}
-            </button>
-          ))}
+          {leftover && (
+            <div className="flex max-w-prose flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-paper px-3.5 py-2.5 text-[0.95rem] text-ink">
+              <span>
+                {cart.warnings.find((w) => w.code === "OUT_OF_DELIVERY_AREA")?.message ??
+                  `Your cart still has ${cart.item_count} ${cart.item_count === 1 ? "item" : "items"} from ${cart.restaurant!.name} (${rupees(cart.total)}), not ordered. New dishes from there are added to it.`}
+              </span>
+              <button type="button" onClick={emptyCart} disabled={emptying} className="font-semibold text-chili hover:underline disabled:opacity-60">
+                {emptying ? "Emptying…" : "Empty cart"}
+              </button>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2.5">
+            {first && (
+              <button
+                type="button"
+                onClick={() => onPick(first)}
+                className="rounded-full bg-marigold px-4 py-2 text-left text-[0.95rem] font-semibold text-ink shadow-[0_6px_18px_-8px_rgb(255_138_31/0.9)] transition-colors hover:bg-marigold-deep"
+              >
+                {first}
+              </button>
+            )}
+            {rest.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => onPick(s)}
+                className="rounded-full border border-paper/20 bg-paper/[0.07] px-4 py-2 text-left text-[0.95rem] text-paper transition-colors hover:border-marigold hover:bg-marigold/15"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+          <p className="max-w-prose text-sm text-paper/65">
+            Genie only shows dishes that fit your profile, and nothing is ordered until you say yes to the bill.
+          </p>
         </div>
-        <p className="max-w-prose text-sm text-paper/70">
-          Genie only shows dishes that fit your profile, and nothing is ordered until you say yes to the bill.
-        </p>
       </div>
     </div>
+  );
+}
+
+/** A bowl with steam rising: drawn for the welcome box, in the current text colour. */
+function SteamingBowl({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 200 170" fill="none" aria-hidden className={className}>
+      <g stroke="currentColor" strokeWidth="4" strokeLinecap="round" opacity="0.55" className="steam">
+        <path d="M78 62c-10-12 10-20 0-34" />
+        <path d="M100 56c-12-14 12-24 0-40" />
+        <path d="M122 62c-10-12 10-20 0-34" />
+      </g>
+      <path d="M24 86h152c0 38-34 66-76 66S24 124 24 86Z" fill="currentColor" opacity="0.92" />
+      <path d="M16 86h168" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
+      <path d="M70 152h60" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
+      <circle cx="74" cy="106" r="5" fill="#1f1c19" opacity="0.35" />
+      <circle cx="98" cy="116" r="4" fill="#1f1c19" opacity="0.35" />
+      <circle cx="124" cy="104" r="5" fill="#1f1c19" opacity="0.35" />
+    </svg>
   );
 }
 

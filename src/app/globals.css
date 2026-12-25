@@ -2,31 +2,30 @@
 
 /*
  * Twiggy design tokens.
- * Indigo, marigold and rani pink: the colours of Indian block prints, festival
- * marigolds and a wedding-card pink, over the kitchen's own materials. A deep
- * indigo awning (header and hero) dotted like bandhani cloth, marigold for what
- * to press there, a pale indigo-white counter (page), thermal KOT tickets
- * (paper, Courier Prime), chili for refusals, and rani-pink rubber-stamp ink for
- * the one moment that matters: an order the user confirmed. Green is kept only
- * for what India reads as green: the veg mark, and done.
+ * Saffron and charcoal: a kitchen at night. A charcoal shop front (header and
+ * hero) lit by a warm saffron glow, saffron for what to press, a warm light-grey
+ * counter (page), thermal KOT tickets (paper, Courier Prime), crimson for
+ * refusals, and rani-pink rubber-stamp ink for the one moment that matters: an
+ * order the user confirmed. Green is kept only for what India reads as green:
+ * the veg mark, and done.
  */
 @theme {
-  --color-brand: #3730a3;
-  --color-brand-deep: #1f1a66;
-  --color-brand-tint: #ecebfb;
+  --color-brand: #b4440c;
+  --color-brand-deep: #1f1c19;
+  --color-brand-tint: #fdeee3;
   --color-sprout: #1e9e61;
-  --color-marigold: #ffa31a;
-  --color-marigold-deep: #f08a00;
-  --color-marigold-tint: #fff1d9;
-  --color-chili: #c62f2f;
-  --color-chili-tint: #fbeaea;
+  --color-marigold: #ff8a1f;
+  --color-marigold-deep: #f07400;
+  --color-marigold-tint: #fff1e3;
+  --color-chili: #c81d3e;
+  --color-chili-tint: #fde8ec;
   --color-turmeric: #9a6207;
   --color-turmeric-tint: #fdf3df;
-  --color-steel: #e1e0f0;
-  --color-counter: #f5f4fb;
+  --color-steel: #e6e2dd;
+  --color-counter: #f6f5f3;
   --color-paper: #ffffff;
-  --color-ink: #1b1a2e;
-  --color-muted: #5c5b73;
+  --color-ink: #1f1c19;
+  --color-muted: #655e57;
   --color-stamp: #c2185b;
   --color-nonveg: #8b3a1a;
 
@@ -67,8 +66,9 @@
 }
 
 @layer components {
-  /* The shop front: deep indigo dotted like bandhani tie-dye, with a warm marigold light, for
-     the header and the home page's opening. Focus rings switch to marigold to stay visible. */
+  /* The shop front: charcoal, lit by a warm saffron glow, with a faint dot grid like a kitchen's
+     perforated steel. For the header, the home page's opening and Genie's welcome. Focus rings switch
+     to saffron to stay visible. */
   .awning {
     background-color: var(--color-brand-deep);
     color: var(--color-paper);
@@ -76,12 +76,10 @@
   .awning-pattern {
     background-color: var(--color-brand-deep);
     background-image:
-      radial-gradient(56rem 28rem at 88% -14%, rgb(255 163 26 / 0.2), transparent 62%),
-      radial-gradient(40rem 24rem at -10% 110%, rgb(194 24 91 / 0.22), transparent 60%),
-      radial-gradient(circle, rgb(255 255 255 / 0.1) 1.1px, transparent 1.6px),
-      radial-gradient(circle, rgb(255 163 26 / 0.16) 1.1px, transparent 1.6px);
-    background-size: auto, auto, 22px 22px, 22px 22px;
-    background-position: 0 0, 0 0, 0 0, 11px 11px;
+      radial-gradient(52rem 26rem at 88% -12%, rgb(255 138 31 / 0.3), transparent 62%),
+      radial-gradient(36rem 22rem at -8% 112%, rgb(194 24 91 / 0.16), transparent 60%),
+      radial-gradient(circle, rgb(255 138 31 / 0.13) 1.1px, transparent 1.6px);
+    background-size: auto, auto, 20px 20px;
     color: var(--color-paper);
   }
   .awning :focus-visible,
@@ -141,6 +139,9 @@
   }
   .stamp[data-fresh] {
     animation: stamp-down 420ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  }
+  .steam {
+    animation: steam 3.2s ease-in-out infinite;
   }
   .petals {
     position: absolute;
@@ -246,6 +247,18 @@
   }
 }
 
+@keyframes steam {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(2px);
+  }
+  50% {
+    opacity: 0.7;
+    transform: translateY(-4px);
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -268,5 +281,8 @@
   }
   .petals {
     display: none;
+  }
+  .steam {
+    animation: none;
   }
 }
