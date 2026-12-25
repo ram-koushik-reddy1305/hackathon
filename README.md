@@ -18,7 +18,7 @@ Built for India AI Open, Round 2 (AI Engineer, Build).
 
 | Account | How | Profile |
 |---|---|---|
-| Demo | `demo@twiggy.app` / `twiggy-demo`, or **Use the demo account** on the login page | Asha, Indiranagar, Bengaluru. Vegetarian, allergic to peanuts, ₹600 per order. Reset on every deploy |
+| Demo | `demo@twiggy.app` / `twiggy-demo`, or **Use the demo account** on the login page | Asha, Indiranagar, Bengaluru. Vegetarian, allergic to peanuts, ₹600 per order. Shared by everyone: the cart is emptied at each sign-in, the profile reset on every deploy |
 | Guest | **Start as a guest** on the login page | A fresh account; you pick the diet, allergies and city |
 | MCP / API | `POST /api/eval/token` (below) | A fresh user with the profile you send |
 
@@ -30,7 +30,7 @@ guest.
 ```bash
 npm install
 npm run db:setup   # creates tables and loads the dataset into an embedded Postgres (.pglite/)
-npm test           # 205 tests: rules, dataset traps, injection filter, search, checkout, HTTP, MCP, Genie, OAuth, evals
+npm test           # 240 tests: rules, dataset traps, injection filter, search, checkout, HTTP, MCP, Genie, OAuth, evals
 npm run dev        # http://localhost:3000
 ```
 
@@ -147,10 +147,10 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | Requirement | Status |
 |---|---|
 | M1 Auth and profile | ✅ Email/password login (Better Auth), demo and guest access, profile page with diet, allergies, area and budget |
-| M2 Commerce API: filters, ETA, carts, lifecycle, closed rules | ✅ Live; smoke-tested after every deploy |
+| M2 Commerce API: filters, ETA, carts, lifecycle, closed rules | ✅ Live; smoke-tested after every deploy. Closed restaurants refuse orders; one that opens later takes a scheduled order that waits for the real opening, even at demo speed; a restaurant in another city can be ordered from, with a plain note on how long delivery takes |
 | M3 MCP server with confirmation flow | ✅ Live at `/mcp`; checked after every deploy with MCP Inspector (both protocol eras) |
 | M4 Genie agent | ✅ Live: orders through our own MCP server, asks one question when needed, edits the cart in conversation ("make it two", "swap it for something less spicy"), shows the bill and waits for "yes" (enforced in code), extra approval above ₹2,000 |
-| M5 Guardrails in code | ✅ Server refuses allergens and diet breaks, needs acknowledgement over budget, above ₹2,000 refuses the first `place_order` so the agent must ask again, and won't let a dish already on the bill the user is looking at be added again, so a "yes" pays the bill they saw; injections removed |
+| M5 Guardrails in code | ✅ Server refuses allergens and diet breaks, needs acknowledgement over budget, above ₹2,000 refuses the first `place_order` so the agent must ask again, won't let a dish already on the bill the user is looking at be added again, places one bill per yes (placing retires the user's other bills), and re-checks a bill against the profile when it's placed (address, budget, diet, allergies); injections removed |
 | M6 Evals | ✅ All 40 intents plus 8 multi-turn scenarios (4 of them built from mistakes found by hand), graded on database state, in two modes (Genie, and a generic agent with only the MCP server); success, pass^k, violations, tool calls, latency, tokens, cost. Final full run: Genie 41/44 and the generic agent 39/44; Genie has broken no rule in any run. The three fixes that run led to were confirmed in run 9 (Genie 9/9, generic agent 8/9, no violations). See [EVALS.md](EVALS.md) |
 | G1 Streaming + tool trace | ✅ Streaming replies, every MCP call shown as it happens with its input and result (refusals in red), how long each reply took, and a server-side audit log of every tool call |
 | G2 Preference memory | ✅ "Your usual" from order history and remembered tastes, as MCP tools, in Genie's context, and on the profile page |
@@ -161,7 +161,7 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | Bonus: group orders | ✅ Share the cart; friends add their own dishes, each checked against their own profile; a friend's change after the preview needs a new bill and a new yes |
 | Extra: MCP Apps order card | ✅ The bill, cart and order as a Twiggy ticket in Claude, ChatGPT and other MCP Apps hosts |
 | Extra: OAuth connector login | ✅ Add Twiggy as a connector: discovery, registration, PKCE login with consent, rotating refresh tokens, disconnect |
-| Engineering | ✅ CI on every push (typecheck, lint, 205 tests); migrations and seed on every deploy, then a 25-step live smoke test; rate limits kept in Postgres; secrets only in Vercel and GitHub, none in the repository or its history |
+| Engineering | ✅ CI on every push (typecheck, lint, 240 tests); migrations and seed on every deploy, then a 25-step live smoke test; rate limits kept in Postgres; secrets only in Vercel and GitHub, none in the repository or its history |
 
 ## Documents
 
@@ -211,3 +211,5 @@ the work happens.
 | 5 | Claude | A new look on Koushik's request (no green, something more striking): three looks rendered side by side for him to pick from; he chose saffron and charcoal. A charcoal shop front with a saffron glow for the header, the home page, Genie's welcome (now with a greeting and a steaming bowl) and the login page; a Twiggy tab icon; petals when an order is confirmed | Screenshots of every page at desktop and phone sizes; contrast of each text and colour pair computed (white on the saffron brand 5.6:1, ink on saffron buttons 7.2:1) |
 | 5 | Claude | From his testing: restaurants deliver only within their own city, enforced by the server (a cart left over from a city he moved away from could be billed); Genie's starter buttons now fit the person (dishes open, safe and in budget in their city) | A new test, and a test that had been ordering a Hyderabad restaurant to Bengaluru fixed; a browser run moving a guest from Bengaluru to Mumbai |
 | 5 | Claude | Ran the final eval (run 8: all 44 conversations, both agents), read every failing transcript, and fixed the three real problems it showed: the server refuses a dish already on a bill the user is looking at (`ALREADY_ON_BILL`), Genie adds a dish the user named instead of asking which, and Genie answers before a slow turn runs out | 4 new tests (205 in all); run 9 re-ran the conversations behind the failures: Genie 9/9, the generic agent 8/9 with no violations, and the new refusal caught the same mistake live |
+| 5 | Claude | On Koushik's request, four testing agents on a local copy: one used the MCP server as a careless or adversarial third-party agent would, one went through the site like a person changing their profile mid-order, one checked every page at phone and desktop sizes plus read aloud, and one turned the AI mistakes Koushik found into eval scenarios 105 to 108 | Each reported problem reproduced before it was believed; the new scenarios have 15 tests and first run against the live Genie on 26 Dec |
+| 5 | Claude | Fixed what the testing agents found: the city rule became a note (it refused the dataset's own example test, D0001 for a user in another city); one yes places one bill; a bill is re-checked against the profile's address and budget when placed; the cart flags dishes that no longer fit; scheduled orders wait for the real opening; the shared demo account starts each sign-in with an empty cart; twelve screen fixes (small phones, the bill scrolling into view, Genie's own error messages, a reply that stops early, two-step Cancel and Empty cart, read aloud) | 20 new tests (240 in all); the screen fixes checked by 43 browser checks with screenshots at phone and desktop sizes, most of them re-run on a production build |

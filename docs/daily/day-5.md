@@ -40,7 +40,8 @@ ready to explain it.
 - **A trace waterfall and an Evals page** were built and then removed on your request; under each
   reply only the time it took remains.
 - **Restaurants deliver only in their own city**, enforced by the server (from your test of moving
-  to Mumbai with a Bengaluru cart), and Genie's starter buttons now fit the person.
+  to Mumbai with a Bengaluru cart), and Genie's starter buttons now fit the person. (In the evening the
+  refusal became a plain note on the cart and the bill: see the testing agents below.)
 
 ### After the final eval run
 
@@ -61,6 +62,35 @@ rule broken. On intent 27 the generic agent made the same mistake again: on the 
 the dessert a second time, was refused with `ALREADY_ON_BILL`, and placed the ₹100 bill the user had
 seen. The runs used up the day's quota of the generic agent's first model, but not the live site's:
 the smoke test that followed was answered by Genie's first model as usual.
+
+### Testing agents, in the evening (your request)
+
+Four agents tested the site the way you did by hand, on a local copy (so none of the live site's AI
+quota was used): one as the judges' agent using the MCP server carelessly and adversarially, one as a
+person changing their profile mid-order, one on phone and desktop sizes and read aloud, and one turning
+your AI findings into eval scenarios 105 to 108 for tomorrow's run. Every problem they reported was
+reproduced before it was fixed. What changed:
+
+- **The judges' own example would have failed.** The dataset says its tests call `add_to_cart` with
+  D0001 (a Bengaluru dosa), and this morning's city rule refused it for a test user anywhere else. A
+  restaurant in another city is now allowed, with a plain note on the cart and the bill: how far it is
+  and how long delivery would really take ("about 840 km ... about 46 hours").
+- **One yes, one order.** Placing a bill retires your other open bills; before, an older bill could
+  place a second order once the cart matched it again.
+- **A bill is checked against your profile as it is now.** If your address changed since the bill, it
+  can't be placed (make a new one); a budget cut since then needs the over-budget OK again; and the cart
+  says when a dish in it no longer fits your diet or allergies.
+- **Restaurants that open later:** the order waits for the real opening time, even at demo speed, and
+  says so ("Waiting for Tiffin Hub 10 to open at 6:00 pm").
+- **The shared demo account** starts every sign-in with an empty cart, and the login page says it's shared.
+- **Screens:** the welcome box scrolls on small phones instead of hiding buttons; the bill and the
+  approval card come into view when they arrive; Genie's own messages (busy, out of quota) reach you;
+  a reply that stops early says so, with Try again; Cancel order and Empty cart ask first (Empty cart
+  says it also ends a group order); an open group order isn't called a leftover; read aloud keeps the
+  sentence after a short "Sure!" and the arrival time; a few smaller fixes (number formatting, a focus
+  ring, long words wrapping, a "for two" starter that fits your allergies and budget).
+- **Memory:** "avoid gluten", "no eggs for me" and the like are sent to the profile instead of being
+  saved as tastes that enforce nothing.
 
 ## 2. Code tour: a group order after "yes"
 
@@ -109,10 +139,9 @@ when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts the
    orders only). `src/components/delivery-map.tsx` scales both into the box (a degree of longitude is
    shortened by cos(latitude)), draws a stepped route, and places the rider with the SVG path's
    `getPointAtLength`, at the share of the way between "out for delivery" and "delivered".
-2. **Delivery area.** `src/server/cart.ts`, `assertDelivers`: one comparison, the restaurant's city
-   against the user's. `addToCart` calls it before anything else, `previewOrder` calls it on the cart's
-   restaurant, and `viewCart` turns it into a warning instead of an error, so the cart can still be
-   shown and emptied.
+2. **Delivery area.** At first `assertDelivers` in `src/server/cart.ts` refused a restaurant from
+   another city in `addToCart` and `previewOrder`. In the evening it became `farAwayNote`, a warning on
+   the cart and a note on the bill, because it broke the dataset's own example test (see section 8).
 
 ## 7. Code tour: what the final eval run changed
 
@@ -132,7 +161,28 @@ when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts the
 4. The instruction line in the same file: naming a dish chooses it; with several restaurants or sizes,
    add the closest match and say which. A yes to seeing a restaurant still isn't a choice of dish.
 
-## 8. What broke, and what I learned
+## 8. Code tour: what the testing agents changed
+
+1. `src/server/cart.ts`, `farAwayNote`: one comparison of cities, then the brief's ETA formula for the
+   distance. It's a warning on the cart (`OUT_OF_DELIVERY_AREA`) and `delivery_note` on the bill, not a
+   refusal. In the same file, `viewCart` adds `NOT_SAFE_FOR_YOU` for any line that `checkDishForUser`
+   now rejects (a friend's line is checked against the friend's profile).
+2. `src/server/checkout.ts`, `placeOrder`: the warnings to accept are the bill's plus whatever the
+   current budget raises; the bill's address is compared with the profile's
+   (`ADDRESS_CHANGED_SINCE_PREVIEW`); and after the claim, one UPDATE sets the expiry of the user's other
+   unused bills to just before now, so they answer `CONFIRMATION_EXPIRED`.
+3. `src/server/orders.ts`, `timelineInput(o, speed)`: the wait for opening is multiplied by the speed,
+   which turns it back into real minutes, so only cooking and riding are sped up. `orderView` adds
+   `scheduled_for` and `scheduled_note`.
+4. `src/server/auth.ts`: a Better Auth `databaseHooks.session.create.after` hook calls
+   `resetDemoCartOnSignIn` (`src/server/users.ts`), which does nothing unless the user is the demo account.
+5. `src/components/genie/side-panel.tsx`, `ConfirmAction`: the two-step button used for Cancel order and
+   Empty cart; focus goes to "Keep it", Escape backs out.
+6. `src/components/genie/genie-chat.tsx`: `pinned` remembers from the user's own scrolling whether they
+   were at the bottom, so a tall bill no longer looks like "the user scrolled away"; `friendlyError` shows
+   the server's plain sentence; `saidNothing` decides when to show "Genie stopped before answering".
+
+## 9. What broke, and what I learned
 
 - **The confirmation check had a hole.** Writing "'yes but make it two' is not a yes" in the notes, I
   checked it against the code, and it was a yes. Writing explanations is a way of testing.
@@ -143,11 +193,14 @@ when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts the
 - **A fix can overshoot.** The "only add what you chose" line fixed the Dosa Darbar problem and made
   Genie ask "which one?" for dishes people had named. Only the full eval run showed it, which is why it
   runs over every intent and scenario, not just the one that prompted the change.
+- **A rule I added for realism broke the dataset's own test.** The city rule came from a real problem
+  you found, and it was tested, but nothing checked it against the one thing the dataset says its tests
+  will do. An agent told to act like the judges' agent found it in minutes.
 - **Testing by a real person found what tests didn't**: an agent choosing a dish for you, a voice too
   slow and then too fast, a leftover cart that looked like a second order. Each was correct code with a
   confusing result. Watching someone use it is a different kind of test.
 
-## 9. Questions to be ready for
+## 10. Questions to be ready for
 
 1. Why does `markGroupPlaced` run before `clearCart`, and what would go wrong the other way round?
 2. Why are the rate limits in Postgres and not in memory? What happens if that query fails?
@@ -167,3 +220,9 @@ when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts the
 14. The "only add what you chose" line made Genie ask too much. How was that found, and what checks
     that the reworded line didn't bring back the Dosa Darbar problem? (Honest answer: no eval scenario
     covers a yes to seeing a restaurant yet; the line still says it isn't a choice of dish.)
+    (Since then, scenario 105 does; it first runs on the 26th.)
+15. Why does a restaurant in another city get a note instead of a refusal? What does the dataset's
+    README say its tests do?
+16. How can one "yes" never place two orders, even when an agent made two bills?
+17. Why is the wait for a restaurant that opens later not sped up at demo speed, when everything
+    else is?

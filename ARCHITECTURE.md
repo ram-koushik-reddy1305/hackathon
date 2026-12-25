@@ -227,7 +227,9 @@ starts, so a wrong id never looks like a dead stream.
 today's profile and menu. Remembered tastes are short notes in the user's words. They're advice for the
 assistant, never rules: notes about diet or allergies are refused with `USE_PROFILE`, because only the
 profile is enforced; notes that read like instructions are refused by the same filter used on
-restaurant text, since notes go back into prompts. The user can see and delete every note.
+restaurant text, since notes go back into prompts. The user can see and delete every note. Notes that avoid an allergen without saying "allergic" ("avoid gluten", "no eggs for me",
+"dairy-free") are sent to the profile too: a testing agent found them saved as tastes, where they'd
+enforce nothing.
 
 ### 22. "Ask again above ₹2,000" is enforced by the server, not left to the agent
 Found by the evals: the generic agent put `HIGH_VALUE` in `acknowledge` on its first call and placed a
@@ -360,14 +362,19 @@ opening, Genie's welcome and the login page; saffron for what to press; crimson 
 don't blur into the saffron brand; and rani pink for the CONFIRMED stamp. Green is kept for what Indians
 read as green: the veg mark and "done". Every text and colour pair was checked for contrast.
 
-### 36. Restaurants deliver only within their own city
-Search only ever showed restaurants in the user's city, but nothing stopped a dish from another city
-going into the cart by id, and a user who moved city kept a cart that could still be billed, with a
-delivery time of days. Now `add_to_cart` refuses a dish from another city (`OUT_OF_DELIVERY_AREA`, with a
-hint to search the user's city), `preview_order` refuses a cart from a city the user has left, and the
-cart says why, with no delivery time. Orders already placed keep the address they were placed to. A
-test of scheduled orders turned out to have been ordering a Hyderabad restaurant to Bengaluru; it now
-orders from Hyderabad.
+### 36. Restaurants in another city: allowed, and said plainly
+Search only ever showed restaurants in the user's city, but a dish id from elsewhere could go in the
+cart, and a user who moved city kept a cart with a delivery time of days that nothing mentioned. The
+first fix (25 Dec, from Koushik's testing) refused both with `OUT_OF_DELIVERY_AREA`. Then a testing agent
+playing the judges' agent found that this broke the dataset's own example: its README says the automated
+tests call `add_to_cart` with D0001, a Bengaluru dosa, and a test user can be in any city. The brief
+defines the ETA as prep time plus travel by distance and sets no city rule. So the refusal became a
+note: the cart's `OUT_OF_DELIVERY_AREA` warning and the bill's `delivery_note` say how far it is and how
+long delivery would take ("Chaat Hub 1 is in Bengaluru, about 840 km from your address in Mumbai:
+delivery would take about 46 hours"), and the order can still be placed. What can't happen is a bill
+made for one address being placed after the user moved (decision 40). Orders already placed keep the
+address they were placed to. *Trade-off:* less realistic than refusing, but it can't fail a test the
+dataset itself describes.
 
 ### 37. A dish already on a waiting bill can't be added again
 The final eval run caught the generic agent, three times in 44 conversations, doing the same thing on
@@ -393,3 +400,36 @@ checks the clock: after 30 s it switches tools off (`toolChoice: "none"`) and ad
 instructions, so the next step has to answer with what was found, offering to keep looking. A step
 without tools takes a few seconds, well inside the 20 s left. *Trade-off:* a very slow turn ends with
 a partial answer instead of a complete one; the user can say "keep looking".
+
+### 39. One yes, one order
+Placing a bill retires the user's other open bills (their expiry is set to the moment of placing). A
+testing agent found the hole: preview twice (bills A and B), place B, add the same dish again, and A,
+which matched the cart again, placed a second order the user never saw. Agents do preview twice (the
+generic agent did in eval run 8). Now each yes places exactly one bill; an older one answers
+`CONFIRMATION_EXPIRED`, and the agent makes and shows a new one. *Trade-off:* none in honest use, since
+the newest bill is the one on the screen.
+
+### 40. A bill is checked against the profile as it is when it's placed
+`place_order` already re-checked diet, allergies and opening hours. Testing found two things it didn't:
+the address and the budget. A bill made in Bengaluru and placed after the user moved to Mumbai sent the
+food to Bengaluru, and a ₹409 bill made on a ₹500 budget went through after the budget was cut to ₹100.
+Now a bill whose address no longer matches the profile is refused (`ADDRESS_CHANGED_SINCE_PREVIEW`: make
+a new bill and show it), and the warnings the user must accept are the bill's own plus any the current
+budget raises. The cart also says when a dish in it no longer fits the profile (`NOT_SAFE_FOR_YOU`),
+instead of looking normal until the bill is refused.
+
+### 41. Demo speed doesn't move the clock on the wall
+`SIM_SPEED` shortens an order's timeline for demos. It also shortened the wait for a restaurant that
+opens later, so an order placed at 4:22 pm from a restaurant opening at 6 pm was "delivered" at 4:37 pm,
+while its bill said the kitchen starts at 6. Now the wait is real (it's scaled back up by the speed): the
+order carries `scheduled_for` and a note, stays PLACED until the restaurant opens, and only then plays
+out at demo speed.
+
+### 42. The shared demo account starts each sign-in with an empty cart
+Everyone who uses the README's demo login shares one account, and testing showed the next visitor
+seeing the last one's cart. A Better Auth hook (`databaseHooks.session.create.after`) now empties the
+demo account's cart and ends any group order at every sign-in; orders stay, as history, and other
+accounts are untouched. The login page says the account is shared and that "Start as a guest" gives a
+private one. *Trade-off:* two people signed in at the same moment still share a cart; a private copy per
+visitor would fix that, at the cost of the single shared login the brief asks for.
+

@@ -148,7 +148,7 @@ Two more if they want another:
 |---|---|
 | Data | 120 restaurants, 3,000 dishes, 6 cities; 8 injected descriptions cleaned when the data is loaded |
 | MCP | 17 tools: the 8 required ones by their exact names, plus cart edits, profile, suggestions, memory and group orders |
-| Tests | 205 automated tests in 24 files; 25 live smoke checks after every deploy, including one real Genie turn |
+| Tests | 240 automated tests in 27 files; 25 live smoke checks after every deploy, including one real Genie turn |
 | Evals | 40 sample intents plus 8 multi-turn scenarios (4 built from mistakes found by hand), run with two agents, graded on the database. Final full run (run 8): Genie 41/44, generic agent 39/44; Genie has broken no rule in any run. After the fixes (run 9): 9/9 and 8/9, no violations. [EVALS.md](../EVALS.md) |
 | Confirmation id | 128 random bits; one user, one exact cart, 10 minutes, single use |
 | Ask again | above ₹2,000, enforced by the server |
@@ -288,9 +288,21 @@ anything the reply didn't (`gist` in `src/components/genie/use-voice.ts`).
 placed to. The streets are drawn, so there's no map service, key or tiles. The rider is placed by the
 order's own timeline, the same one the status comes from, so the map can't disagree with the ticket.
 
-**What happens if I move city with things in my cart?** Restaurants deliver only within their own city,
-and the server enforces it: the cart says it can't be delivered, and no bill can be made, until you empty
-it. Orders already placed keep the address they were placed to.
+**What happens if I move city with things in my cart?** The cart says the restaurant is now far away and
+how long delivery would take ("about 840 km ... about 46 hours"). A bill made before the move can't be
+placed (`ADDRESS_CHANGED_SINCE_PREVIEW`): a new one names the new address. Orders already placed keep
+the address they were placed to. Why not refuse other cities outright? I did that first, and a testing
+agent playing the judges' agent showed it would fail the dataset's own example test (`add_to_cart` with
+D0001, a Bengaluru dish, for a test user in any city). The brief's ETA is prep plus travel by distance,
+with no city rule, so the honest answer is a note, not a refusal.
+
+**How did you test beyond the evals?** Koushik tested by hand, and on 25 Dec four testing agents went
+through it on a local copy: one as the judges' agent using the MCP server carelessly and on purpose
+wrongly, one as a person changing their profile mid-order, one on phone and desktop sizes and read
+aloud, and one turning the AI mistakes Koushik had found into eval scenarios. What they found and what
+changed is in docs/daily/day-5.md: the city rule above, one yes placing two orders through an old bill
+(placing now retires the user's other bills), a bill placed after the budget was cut (the warning is
+asked for again), and a dozen screen problems.
 
 **What if the AI is slow?** After 30 s in a turn, Genie's tools are switched off before the next step
 (`prepareStep` in `src/agent/genie.ts`), so it answers with what it found instead of searching until
