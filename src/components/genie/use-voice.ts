@@ -144,8 +144,8 @@ function writeSpeakSetting(on: boolean) {
   speakListeners.forEach((l) => l());
 }
 
-/** How fast replies are read: a little quicker than the browser's normal rate, which drags for short replies. */
-const SPEAK_RATE = 1.3;
+/** How fast replies are read: a touch quicker than the browser's normal rate. */
+const SPEAK_RATE = 1.1;
 
 /**
  * The voice for replies: a clear English voice, preferring the natural-sounding ones some browsers
@@ -175,6 +175,53 @@ function subscribeSpeak(onChange: () => void) {
     speakListeners.delete(onChange);
     window.removeEventListener("storage", onChange);
   };
+}
+
+/**
+ * What to say for a reply: the gist, because the details are on screen and people read faster than a
+ * voice talks. The first sentence (what happened) and the last (usually the question), the names
+ * from any list, and none of the bracketed details such as sizes and prices. It's cut from the reply
+ * itself, with no AI in between, so it can't say anything the reply didn't.
+ */
+export function gist(text: string): string {
+  // The reply in order: its sentences, and where a list was, the list's dish names.
+  const parts: Array<{ sentence: string } | { list: string[] }> = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const item = /^(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
+    if (item) {
+      const name = item[1].replace(/\*\*|__/g, "").split(/\s[-–—]\s|[,:(]|₹/)[0].trim();
+      const last = parts[parts.length - 1];
+      if (last && "list" in last) last.list.push(name);
+      else parts.push({ list: [name] });
+      continue;
+    }
+    const plain = line.replace(/\s*\([^()]*\)/g, "").replace(/\s+/g, " ").trim();
+    for (const sentence of plain.split(/(?<=[.!?])\s+/)) if (sentence) parts.push({ sentence });
+  }
+  const sentences = parts.filter((p): p is { sentence: string } => "sentence" in p);
+  const keep = new Set(sentences.length <= 2 ? sentences : [sentences[0], sentences[sentences.length - 1]]);
+  return parts
+    .map((p) => ("list" in p ? `${spokenList(p.list.filter(Boolean))}.` : keep.has(p) ? p.sentence : ""))
+    .filter((t) => t && t !== ".")
+    .join(" ");
+}
+
+/** "A, B or C", for saying a few choices. */
+export function spokenList(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+}
+
+/**
+ * Tappable options as they're worth saying: "Idli Sambar (Large), ₹272" becomes "Idli Sambar".
+ * The size stays when two options would otherwise sound the same.
+ */
+export function spokenOptions(options: readonly string[]): string {
+  const withSize = options.map((o) => o.split(/,?\s*₹/)[0].trim());
+  const plain = withSize.map((o) => o.replace(/\s*\([^()]*\)/g, "").trim());
+  const clash = new Set(plain).size < plain.length;
+  return spokenList(clash ? withSize : plain);
 }
 
 /** Markdown and ids are for reading, not for hearing. */

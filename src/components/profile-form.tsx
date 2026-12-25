@@ -101,7 +101,8 @@ export function ProfileForm({ initial, welcome, memory }: { initial: ProfileForm
                     name="city"
                     value={c}
                     checked={v.city === c}
-                    onChange={() => setV((p) => ({ ...p, city: c, locality: LOCALITIES[c][0].label }))}
+                    // A new city starts with its first area and no street line: the old street belongs to the old city.
+                    onChange={() => setV((p) => ({ ...p, city: c, locality: LOCALITIES[c][0].label, addressLine: p.city === c ? p.addressLine : "" }))}
                     className="sr-only"
                   />
                   {c}

@@ -9,7 +9,7 @@ import { STATUS_LABEL, rupees } from "@/lib/format";
 import { forgetConversation, readSavedConversation, saveConversation } from "@/lib/genie-storage";
 import { conversationFor, isRestored, restoreOnce, settledMessages } from "./conversation";
 import { useLiveOrder } from "../use-live-order";
-import { stopSpeaking, useCanListen, useCanSpeak, useSpokenReplies, useVoiceInput } from "./use-voice";
+import { gist, spokenOptions, stopSpeaking, useCanListen, useCanSpeak, useSpokenReplies, useVoiceInput } from "./use-voice";
 import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, OrderProgress, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
 import { GroupShare } from "./group-share";
 import { CartTicket, OrderTicket, ProfileStrip } from "./side-panel";
@@ -36,12 +36,12 @@ function toolParts(m: UIMessage): ToolPartLike[] {
 
 /** What to read aloud from a reply: its words, a question card with its options, and an approval request. */
 function spokenReply(m: UIMessage): string {
-  const said = [textOf(m)];
+  const said = [gist(textOf(m))];
   for (const p of m.parts) {
     if (!isToolUIPart(p)) continue;
     const input = (p.input ?? {}) as { question?: string; options?: string[] };
     if (getToolOrDynamicToolName(p) === "ask_user" && input.question) {
-      said.push(input.question, input.options?.length ? `You can say: ${input.options.join(", or ")}.` : "");
+      said.push(gist(input.question), input.options?.length ? `${spokenOptions(input.options)}?` : "");
     }
     if (p.state === "approval-requested") said.push("This order is above 2,000 rupees, so it needs one more yes. Say yes to place it, or no.");
   }
