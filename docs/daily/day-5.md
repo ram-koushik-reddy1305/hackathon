@@ -19,6 +19,19 @@ ready to explain it.
   confirmation check. Fixed (below).
 - **docs/WALKTHROUGH.md**: the cheat sheet for the walkthrough.
 
+### Later, from your own testing
+
+- **Read aloud:** a clear US English voice at 1.1×, "Confirmed" as the stamp lands and "Order
+  cancelled" when you cancel from the ticket, reading stops the moment you send anything, and replies
+  are spoken as a short gist instead of word for word.
+- **Bills vs orders:** a bill you never confirmed leaves its dishes in the cart, and the cart survives
+  a new chat. The screen now says so: NOT ORDERED YET on the cart beside an order, a note in a new chat,
+  Empty cart in both, and old bills greyed out with the reason.
+- **Genie added a dish you hadn't chosen** after "yes proceed" to "Would you like to check out Dosa
+  Darbar?". Its instructions now allow adding only dishes you chose; a yes to seeing a restaurant gets
+  the menu.
+- **Changing the city on the profile** now clears the old street line.
+
 ## 2. Code tour: a group order after "yes"
 
 1. `src/server/checkout.ts`, `placeOrder`: after the order row exists and before the cart is cleared,
@@ -50,7 +63,17 @@ instead, aur, bhi, lekin and a few more). So "yes but make it two" goes back to 
 confirmed yet", which changes the cart and shows a new bill. The tests pin the exact phrases the bill's
 button and the evals' scripted user send, so those still count.
 
-## 5. What broke, and what I learned
+## 5. Code tour: the spoken gist
+
+`src/components/genie/use-voice.ts`, `gist`: walks the reply line by line, keeping its order. A list
+line (`- `, `* `, `1. `) contributes only the dish name, cut at the first comma, colon, spaced dash, bracket or ₹.
+Other lines are split into sentences at `. ! ?` followed by a space (so "4.5" stays whole), with
+bracketed bits like "(Large)" or "(₹272)" removed. Two sentences or fewer are kept whole; more, and only
+the first and last are kept. `spokenOptions` does the same for tappable options, keeping a size only
+when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts these together, and the
+"Confirmed" effect runs before the reply reader so the reply queues behind it.
+
+## 6. What broke, and what I learned
 
 - **The confirmation check had a hole.** Writing "'yes but make it two' is not a yes" in the notes, I
   checked it against the code, and it was a yes. Writing explanations is a way of testing.
@@ -58,7 +81,11 @@ button and the evals' scripted user send, so those still count.
   database's files. With the server stopped it finishes in about 12 s. Only one process can open an
   embedded database at a time.
 
-## 6. Questions to be ready for
+- **Testing by a real person found what tests didn't**: an agent choosing a dish for you, a voice too
+  slow and then too fast, a leftover cart that looked like a second order. Each was correct code with a
+  confusing result. Watching someone use it is a different kind of test.
+
+## 7. Questions to be ready for
 
 1. Why does `markGroupPlaced` run before `clearCart`, and what would go wrong the other way round?
 2. Why are the rate limits in Postgres and not in memory? What happens if that query fails?
@@ -66,3 +93,7 @@ button and the evals' scripted user send, so those still count.
 4. What can a friend see about the host's order, and why not more?
 5. Why is "yes but make it two" refused even though it contains "yes"? What does it cost?
 6. How would you know if a secret had been committed and then deleted in a later commit?
+7. Why does a new chat keep the cart instead of emptying it?
+8. Why is the spoken summary built in code and not by asking the model for one?
+9. Genie's "only add what the user chose" is an instruction, not code. What does guarantee that nothing
+   unwanted is ordered?

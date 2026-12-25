@@ -30,7 +30,7 @@ guest.
 ```bash
 npm install
 npm run db:setup   # creates tables and loads the dataset into an embedded Postgres (.pglite/)
-npm test           # 194 tests: rules, dataset traps, injection filter, search, checkout, HTTP, MCP, Genie, OAuth, evals
+npm test           # 199 tests: rules, dataset traps, injection filter, search, checkout, HTTP, MCP, Genie, OAuth, evals
 npm run dev        # http://localhost:3000
 ```
 
@@ -157,11 +157,11 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | G3 Live tracking | ✅ Server-sent events: the order's progress updates live in the chat, the side panel and the order page |
 | Bonus: Hinglish | ✅ Genie answers in Hinglish; the search reads it as typed ("kuch teekha veg, 300 ke andar, mungfali nahi"); "haan, kar do" confirms; an eval scenario orders in Hinglish |
 | Bonus: time and weather suggestions | ✅ `suggest_dishes`: the meal of the day in India and live weather at the address (Open-Meteo, no key), safe and within budget, with a reason each; Genie uses it for "something nice" |
-| Bonus: voice | ✅ Talk to Genie (browser speech recognition, Indian English) and have replies read aloud; spoken yes/no answers the ₹2,000 confirmation |
+| Bonus: voice | ✅ Talk to Genie (browser speech recognition, Indian English) and have replies read aloud as a short gist, in a clear English voice; it says "Confirmed" when the stamp lands and "Order cancelled" when you cancel; spoken yes/no answers the ₹2,000 confirmation |
 | Bonus: group orders | ✅ Share the cart; friends add their own dishes, each checked against their own profile; a friend's change after the preview needs a new bill and a new yes |
 | Extra: MCP Apps order card | ✅ The bill, cart and order as a Twiggy ticket in Claude, ChatGPT and other MCP Apps hosts |
 | Extra: OAuth connector login | ✅ Add Twiggy as a connector: discovery, registration, PKCE login with consent, rotating refresh tokens, disconnect |
-| Engineering | ✅ CI on every push (typecheck, lint, 194 tests); migrations and seed on every deploy, then a 25-step live smoke test; rate limits kept in Postgres; secrets only in Vercel and GitHub, none in the repository or its history |
+| Engineering | ✅ CI on every push (typecheck, lint, 199 tests); migrations and seed on every deploy, then a 25-step live smoke test; rate limits kept in Postgres; secrets only in Vercel and GitHub, none in the repository or its history |
 
 ## Documents
 
@@ -204,3 +204,6 @@ the work happens.
 | 5 | Claude | A UI pass over every page at desktop and phone sizes: 404 and error pages, the order page's items, the orders list, the landing page's extras | Before-and-after screenshots of every page |
 | 5 | Claude | Found while writing the walkthrough notes that "yes but make it two" passed Genie's confirmation check; such messages now count as "not yet" | 11 new cases in the confirmation tests, including the exact phrases the bill's button and the evals send |
 | 5 | Claude | Wrote the walkthrough cheat sheet (docs/WALKTHROUGH.md) | Every claim names the file it comes from, so each can be checked against the code; the yes-check bug above came out of that checking |
+| 5 | Claude | Read aloud, from Koushik's own testing: a clear US English voice at 1.1×, "Confirmed" when the stamp lands and "Order cancelled" on cancelling, reading stops when you move on, and replies are spoken as a short gist cut from the reply (first and last sentences, dish names, no sizes or prices) | Chromium runs with a stubbed speech engine and a scripted chat stream (voice, speed, the order of "Confirmed" and the reply, stopping on send); 5 tests for the gist, using the replies from his screenshots |
+| 5 | Claude | Bills that were never ordered can't pass for orders: the cart beside an order on its way is headed NOT ORDERED YET, a new chat says what's still in the cart, both with Empty cart, and old bills in the chat are greyed out with the reason | A Chromium run: an order on its way plus a leftover cart, the new-chat note, emptying the cart, two bills in one chat |
+| 5 | Claude | Genie puts only dishes the user chose in the cart (he said "yes" to seeing a restaurant and got a dish and a bill); changing the city on the profile clears the old street line | Instructions changed and checked by the final eval run below; the street fix by hand in the browser |

@@ -86,6 +86,9 @@ place an order on the model's judgement alone.**
   - It refers to something that isn't there ("make it two" with an empty cart) or a restaurant that
     doesn't exist: ask.
   - At most one question in a row. If the user says "you choose", pick the best-rated safe dish.
+  - Only put a dish in the cart that the user chose: named it, tapped it, asked to order it, or asked
+    Genie to pick. A "yes" to seeing a restaurant gets its menu, not a dish. (This came from testing:
+    "Would you like to check out Dosa Darbar?", then "yes proceed", put Idli Sambar in the cart.)
 - How asking works: `ask_user` is a tool. The agent stops when it calls it (`stopWhen:
   hasToolCall("ask_user")`), the page shows the options as chips, and the user's tap is the next
   message.
@@ -140,7 +143,7 @@ Two more if they want another:
 |---|---|
 | Data | 120 restaurants, 3,000 dishes, 6 cities; 8 injected descriptions cleaned when the data is loaded |
 | MCP | 17 tools: the 8 required ones by their exact names, plus cart edits, profile, suggestions, memory and group orders |
-| Tests | 183 automated tests in 22 files; 25 live smoke checks after every deploy, including one real Genie turn |
+| Tests | 199 automated tests in 23 files; 25 live smoke checks after every deploy, including one real Genie turn |
 | Evals | 40 sample intents plus 4 multi-turn scenarios, run with two agents, graded on the database. Latest numbers: [EVALS.md](../EVALS.md) |
 | Confirmation id | 128 random bits; one user, one exact cart, 10 minutes, single use |
 | Ask again | above ₹2,000, enforced by the server |
@@ -262,6 +265,17 @@ access token. Codes are single-use, refresh tokens rotate, and every token is st
 **What is the order card?** An MCP Apps view: a small HTML page the server offers as a `ui://`
 resource, which Claude or ChatGPT shows inside the chat for bills and orders. It writes every value
 as text, never HTML, because restaurant names come from restaurants.
+
+**Why does a new chat keep the cart?** The cart lives on the server and is shared with any assistant
+you connect, like a shopping app's cart, so emptying it on "New chat" could throw away what someone built
+in Claude. A bill that was never confirmed just leaves its dishes in the cart. The screen says so: a new
+chat names what's still in the cart, the cart beside an order on its way is headed NOT ORDERED YET, and
+both have Empty cart. Nothing is ordered without a yes to a bill that lists every dish.
+
+**Why does Genie speak a summary instead of the whole reply?** People read faster than a voice talks,
+and the details are on screen. The summary is cut from the reply in code (first and last sentences,
+dish names, no sizes or prices), with no second AI call, so it adds no delay or cost and can't say
+anything the reply didn't (`gist` in `src/components/genie/use-voice.ts`).
 
 **Rate limits?** Counted in Postgres, so they hold across serverless instances, with one atomic
 upsert per request. They're generous on purpose, and if the limiter itself fails the request goes

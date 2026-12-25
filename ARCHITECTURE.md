@@ -260,8 +260,13 @@ to a real menu, where they'd come from the catalog.
 ### 25. Voice uses the browser, not a speech API
 The mic uses the Web Speech API's recognition (Indian English, which copes with Hinglish and writes Latin
 letters, what the search reads) and replies are read with speech synthesis. No key, no cost, no audio
-through our servers. *Trade-off:* it depends on the browser (no recognition in Firefox, so the mic is
-hidden there), and the recognition itself may run on the browser vendor's servers.
+through our servers. Replies are spoken as a gist, not word for word: people read faster than a voice
+talks, and the details are on screen. The gist is cut from the reply in code (first and last sentences,
+the dish names from any list, no bracketed sizes or prices), with no second model call, so it adds no
+delay or cost and can't say anything the reply didn't. The voice is a clear English one, natural voices
+first, at 1.1× speed; "Confirmed" is said as the stamp lands. *Trade-off:* it depends on the browser (no
+recognition in Firefox, so the mic is hidden there; voices differ between browsers), and the recognition
+itself may run on the browser vendor's servers.
 
 ### 26. The order card is hand-written MCP Apps, with no dependencies
 `ui://twiggy/order-card.html` is one self-contained HTML document that speaks the MCP Apps postMessage
@@ -314,3 +319,22 @@ changed. Messages with words that ask for something different (but, add, also, m
 instead; aur, bhi, lekin in Hinglish) now count as "not yet": Genie changes the cart and shows a new
 bill. *Trade-off:* a rare plain yes with one of those words ("yes, can't wait any more") needs a
 second yes; a wrong order would cost more.
+
+### 32. A new chat keeps the cart, and says so
+The cart lives on the server, shared by Genie and any assistant the user connects, like a shopping app's
+cart. So "New chat" starts a new conversation but keeps the cart: emptying it silently could throw away
+what someone built in Claude. A bill that was never confirmed leaves its dishes there. The screen says
+so instead of leaving it to be guessed: a new chat names what's still in the cart, the cart beside an
+order on its way is headed NOT ORDERED YET, both offer Empty cart, and older bills in a chat are greyed
+out with the reason (replaced by a newer bill, or expired). Nothing changes for safety: every order still
+needs a yes to a bill that lists every dish. *Trade-off:* one more line of text on the screen.
+
+### 33. Genie only adds what the user chose
+Genie acts without asking when there's something to search for, but adding a dish is choosing for the
+user. Its instructions
+now say to add only a dish the user named, tapped, asked to order, or asked Genie to pick ("order me
+something spicy", "you choose"). A yes to seeing a restaurant or more options gets the menu and a few
+dishes to choose from. This came from testing: "Would you like to check out Dosa Darbar?" followed by
+"yes proceed" put a dish in the cart and made a bill. That wording is gone too, since "check out"
+sounds like paying. *Trade-off:* it's an instruction, not code, so it can't be guaranteed; what is
+guaranteed is that nothing is ordered without a yes to a bill listing the dish.
