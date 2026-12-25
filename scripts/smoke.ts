@@ -88,7 +88,7 @@ async function main() {
 
   // A fresh browser with no cookies, like a judge opening the link in an incognito window.
   const pages = await Promise.all(
-    ["/", "/login", "/signup", "/connect"].map(async (path) => {
+    ["/", "/login", "/signup", "/connect", "/evals"].map(async (path) => {
       const res = await fetch(`${BASE}${path}`);
       return { path, status: res.status, html: await res.text() };
     }),
