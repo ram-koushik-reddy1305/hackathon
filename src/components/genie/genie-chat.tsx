@@ -10,7 +10,6 @@ import { forgetConversation, readSavedConversation, saveConversation } from "@/l
 import { conversationFor, isRestored, restoreOnce, settledMessages } from "./conversation";
 import { useLiveOrder } from "../use-live-order";
 import { DeliveryMap } from "../delivery-map";
-import { TraceLine } from "./trace";
 import { gist, spokenOptions, stopSpeaking, useCanListen, useCanSpeak, useSpokenReplies, useVoiceInput } from "./use-voice";
 import { AskCard, ApprovalCard, BillActions, HeldRow, Markdown, OrderProgress, PreviewTicket, ToolRow, outcomeOf, type ToolPartLike } from "./parts";
 import { GroupShare } from "./group-share";
@@ -261,7 +260,9 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
       {(!order || FINAL_STATUSES.has(order.status) || cart.lines.length > 0) && (
         <CartTicket cart={cart} besideOrder={!!order && !FINAL_STATUSES.has(order.status)} onEmpty={setCart} />
       )}
-      {cart.lines.length > 0 && <GroupShare cart={cart} onCart={setCart} onReviewBill={reviewBill} busy={busy} />}
+      {cart.lines.length > 0 && !cart.warnings.some((w) => w.code === "OUT_OF_DELIVERY_AREA") && (
+        <GroupShare cart={cart} onCart={setCart} onReviewBill={reviewBill} busy={busy} />
+      )}
     </div>
   );
 
@@ -405,7 +406,7 @@ export function GenieChat({ userId, name, profile, initialCart, initialOrder, su
                       <BillActions preview={derived.previews.get(derived.lastPreviewId)!} onConfirm={send} onChange={askChange} />
                     )}
                     {i === lastIndex && busy && <Typing />}
-                    <TraceLine metadata={m.metadata} live={i === lastIndex && busy} />
+                    {!(i === lastIndex && busy) && <ReplyTime metadata={m.metadata} />}
                   </li>
                 ),
               )}
@@ -541,8 +542,8 @@ function Welcome({
         {leftover && (
           <div className="flex max-w-prose flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-paper px-3 py-2 text-[0.95rem] text-ink">
             <span>
-              Your cart still has {cart.item_count} {cart.item_count === 1 ? "item" : "items"} from {cart.restaurant!.name} ({rupees(cart.total)}), not
-              ordered. New dishes from there are added to it.
+              {cart.warnings.find((w) => w.code === "OUT_OF_DELIVERY_AREA")?.message ??
+                `Your cart still has ${cart.item_count} ${cart.item_count === 1 ? "item" : "items"} from ${cart.restaurant!.name} (${rupees(cart.total)}), not ordered. New dishes from there are added to it.`}
             </span>
             <button type="button" onClick={emptyCart} disabled={emptying} className="font-semibold text-chili hover:underline disabled:opacity-60">
               {emptying ? "Emptying…" : "Empty cart"}
@@ -567,6 +568,13 @@ function Welcome({
       </div>
     </div>
   );
+}
+
+/** How long Genie took to answer, under the reply. */
+function ReplyTime({ metadata }: { metadata: unknown }) {
+  const ms = (metadata as { ms?: number } | undefined)?.ms;
+  if (typeof ms !== "number") return null;
+  return <p className="mt-1 px-2 text-[0.8rem] text-muted tabular-nums">{(ms / 1000).toFixed(1)} s</p>;
 }
 
 function Typing() {

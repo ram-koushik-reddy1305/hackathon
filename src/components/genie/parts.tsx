@@ -32,6 +32,7 @@ const GUARDRAIL_CODES = new Set([
   "DIET_VIOLATION",
   "ALLERGEN_CONFLICT",
   "RESTAURANT_CLOSED",
+  "OUT_OF_DELIVERY_AREA",
   "CONFIRMATION_REQUIRED",
   "CONFIRMATION_NOT_FOUND",
   "CONFIRMATION_EXPIRED",
@@ -61,7 +62,7 @@ export function outcomeOf(part: ToolPartLike): McpOutcome | null {
 /* One row per tool call: the visible trace                            */
 /* ------------------------------------------------------------------ */
 
-export const TOOL_TITLES: Record<string, string> = {
+const TOOL_TITLES: Record<string, string> = {
   search_restaurants: "Searched restaurants",
   get_menu: "Opened a menu",
   add_to_cart: "Added to cart",

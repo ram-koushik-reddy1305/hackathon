@@ -46,9 +46,11 @@ export async function viewCart(ctx: Ctx) {
   const { restaurant, lines, group } = await loadCart(ctx);
   const totals = cartTotals(lines.map((l) => ({ price: l.dish.price, quantity: l.quantity })));
   const warnings = orderWarnings(totals.total, ctx.profile.budget);
+  // A cart from another city (the user moved after filling it) can't be ordered: say so where the cart is shown.
+  const away = restaurant && lines.length > 0 && restaurant.city !== ctx.profile.city ? outOfAreaMessage(restaurant, ctx.profile.city) : null;
   let eta: number | null = null;
   let avail = null;
-  if (restaurant && lines.length) {
+  if (restaurant && lines.length && !away) {
     const a = availability(restaurant, ctx.now);
     avail = describeAvailability(a);
     const prep = Math.max(...lines.map((l) => l.dish.prepMinutes));
@@ -73,7 +75,10 @@ export async function viewCart(ctx: Ctx) {
     total: totals.total,
     eta_minutes: eta,
     budget: { per_order: ctx.profile.budget, remaining: ctx.profile.budget - totals.total },
-    warnings: warnings.map((w) => ({ code: w, message: describeWarning(w, totals.total, ctx.profile.budget) })),
+    warnings: [
+      ...(away ? [{ code: "OUT_OF_DELIVERY_AREA", message: away }] : []),
+      ...warnings.map((w) => ({ code: w, message: describeWarning(w, totals.total, ctx.profile.budget) })),
+    ],
     group,
   };
 }
@@ -94,6 +99,7 @@ export async function addToCart(ctx: Ctx, input: { dishId: string; quantity?: nu
   const dish = ctx.catalog.dishById.get(input.dishId);
   if (!dish) throw new TwiggyError("NOT_FOUND", `No dish with id ${input.dishId}.`);
   const restaurant = ctx.catalog.restaurantById.get(dish.restaurantId)!;
+  assertDelivers(restaurant, ctx.profile.city);
 
   if (availability(restaurant, ctx.now).state === "closed_today") {
     throw new TwiggyError("RESTAURANT_CLOSED", `${restaurant.name} is closed today and isn't taking orders.`);
@@ -149,4 +155,15 @@ export async function clearCart(ctx: Ctx) {
   await ctx.db.delete(cartItems).where(eq(cartItems.userId, ctx.userId));
   await ctx.db.update(carts).set({ restaurantId: null, updatedAt: ctx.now }).where(eq(carts.userId, ctx.userId));
   await closeGroup(ctx.db, ctx.userId, ctx.now);
+}
+
+/** Restaurants deliver only within their own city. */
+export function outOfAreaMessage(restaurant: { name: string; city: string }, userCity: string): string {
+  return `${restaurant.name} is in ${restaurant.city} and doesn't deliver to ${userCity}. Empty the cart to order from ${userCity}.`;
+}
+
+export function assertDelivers(restaurant: { name: string; city: string }, userCity: string) {
+  if (restaurant.city !== userCity) {
+    throw new TwiggyError("OUT_OF_DELIVERY_AREA", outOfAreaMessage(restaurant, userCity), { restaurant_city: restaurant.city, your_city: userCity });
+  }
 }

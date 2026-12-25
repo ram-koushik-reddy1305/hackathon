@@ -64,6 +64,8 @@ export const MenuOut = z.object({
 });
 
 const Warning = z.object({ code: z.enum(["OVER_BUDGET", "HIGH_VALUE"]), message: z.string() });
+/** The cart can also say it can't be ordered at all: its restaurant is in another city than the user. */
+const CartWarning = z.object({ code: z.enum(["OVER_BUDGET", "HIGH_VALUE", "OUT_OF_DELIVERY_AREA"]), message: z.string() });
 
 export const CartOut = z.object({
   restaurant: z.object({ id: z.string(), name: z.string(), availability: Availability.nullable() }).nullable(),
@@ -86,7 +88,7 @@ export const CartOut = z.object({
   total: z.number(),
   eta_minutes: z.number().nullable(),
   budget: z.object({ per_order: z.number(), remaining: z.number() }),
-  warnings: z.array(Warning),
+  warnings: z.array(CartWarning),
   group: z.object({ code: z.string(), link: z.string() }).nullable().describe("The open group order, if the cart is shared with friends."),
 });
 

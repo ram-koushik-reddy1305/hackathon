@@ -1,7 +1,7 @@
 /**
  * Gemini list prices in USD per million tokens (Gemini API, checked 23 Dec 2026). Genie runs on the
  * free tier, so what it really costs is zero; these show what the same traffic would cost on a paid
- * plan. Used by the evals' cost per task and by the trace under each reply.
+ * plan. Used by the evals' cost per task.
  */
 export const PRICES: Readonly<Record<string, { input: number; output: number }>> = {
   "gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },

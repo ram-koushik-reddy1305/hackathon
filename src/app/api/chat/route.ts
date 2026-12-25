@@ -3,7 +3,6 @@ import { createAgentUIStreamResponse, type ToolSet, type UIMessage } from "ai";
 import { createGenieAgent, describeUsual } from "@/agent/genie";
 import { withoutUnfinishedToolCalls } from "@/agent/history";
 import { AllModelsFailed, genieModel, isRetryable, nextQuotaReset } from "@/agent/model";
-import { traceRecorder } from "@/agent/trace";
 import { formatIst } from "@/domain/hours";
 import { authenticate, errorResponse, readJson } from "@/server/http";
 import { createContext } from "@/server/context";
@@ -38,7 +37,6 @@ export async function POST(req: Request) {
     const client = mcp;
     const model = genieModel();
     const started = Date.now();
-    const trace = traceRecorder(started, () => model.lastModelId());
     const agent = createGenieAgent({
       model,
       mcpTools: (await client.tools()) as ToolSet,
@@ -58,15 +56,10 @@ export async function POST(req: Request) {
       // End the turn cleanly before the platform's 60 s limit cuts the stream.
       timeout: { totalMs: 50_000, toolMs: 15_000 },
       sendReasoning: false,
-      // Which model answered, how long the turn took and what it used (read by the evals), and the
-      // trace the chat shows under the reply, sent after each step. Keyed by when this request started,
-      // so a turn continued after an approval card keeps both requests' steps.
-      messageMetadata: ({ part }) => {
-        const run = trace(part);
-        if (!run) return undefined;
-        const traced = { trace: { [String(started)]: run } };
-        return part.type === "finish" ? { model: model.lastModelId(), ms: Date.now() - started, usage: part.totalUsage, ...traced } : traced;
-      },
+      // Which model answered, how long the turn took and what it used: the chat shows the time under
+      // the reply, and the evals read all three.
+      messageMetadata: ({ part }) =>
+        part.type === "finish" ? { model: model.lastModelId(), ms: Date.now() - started, usage: part.totalUsage } : undefined,
       // The default is "An error occurred." Say whether trying again will help, without exposing internals.
       onError: (error) => {
         console.error("[genie] turn failed:", error instanceof Error ? error.message : error);

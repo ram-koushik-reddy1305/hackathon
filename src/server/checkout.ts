@@ -12,7 +12,7 @@ import { deliveryEta } from "@/domain/geo";
 import { availability, formatIst } from "@/domain/hours";
 import { cartTotals, describeWarning, HIGH_VALUE_THRESHOLD, orderWarnings, type OrderWarning } from "@/domain/pricing";
 import { checkDishForUser } from "@/domain/safety";
-import { clearCart, loadCart, type CartLine } from "./cart";
+import { assertDelivers, clearCart, loadCart, type CartLine } from "./cart";
 import { markGroupPlaced } from "./group";
 import type { Ctx } from "./context";
 import { orderView } from "./orders";
@@ -45,6 +45,7 @@ function assertLinesSafe(ctx: Ctx, lines: CartLine[]) {
 export async function previewOrder(ctx: Ctx) {
   const { restaurant, lines } = await loadCart(ctx);
   if (!restaurant || lines.length === 0) throw new TwiggyError("CART_EMPTY", "The cart is empty.");
+  assertDelivers(restaurant, ctx.profile.city); // the user may have moved city since filling the cart
   assertLinesSafe(ctx, lines);
 
   const a = availability(restaurant, ctx.now);

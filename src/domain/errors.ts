@@ -13,6 +13,10 @@ export const ERROR_CODES = {
   USE_PROFILE: { http: 422, hint: "Diet and allergies are enforced from the profile, not from notes. Ask the user to update them on their Twiggy profile page." },
 
   RESTAURANT_CLOSED: { http: 409, hint: "This restaurant is closed today. Suggest an open restaurant instead." },
+  OUT_OF_DELIVERY_AREA: {
+    http: 422,
+    hint: "Restaurants deliver only within their own city. Search restaurants in the user's city instead; ask the user before emptying the cart.",
+  },
   DIET_VIOLATION: { http: 422, hint: "Do not add this dish. Tell the user why and offer a dish that fits their diet." },
   ALLERGEN_CONFLICT: { http: 422, hint: "Do not add this dish. Tell the user which allergen it contains and offer a safe alternative." },
   INVALID_QUANTITY: { http: 422, hint: "Quantity must be a whole number from 1 to 20 (0 removes the item)." },

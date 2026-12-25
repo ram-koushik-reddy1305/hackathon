@@ -182,7 +182,8 @@ describe("tracking and cancelling", () => {
   });
 
   it("schedules orders from a restaurant that opens later (18:00-02:00 at noon)", async () => {
-    const ctx = await newUser({ diet: "nonveg", city: "Bengaluru", budget: 5000 });
+    // R010, Tiffin Hub 10, is in Hyderabad (this test used to order it from Bengaluru, before the delivery-area rule).
+    const ctx = await newUser({ diet: "nonveg", city: "Hyderabad", budget: 5000 });
     const late = [...ctx.catalog.dishById.values()].find((d) => d.restaurantId === "R010")!;
     await ops.add_to_cart.run(ctx, { dish_id: late.id, quantity: 1, replace_cart: false });
     const preview = await ops.preview_order.run(ctx);
@@ -190,5 +191,27 @@ describe("tracking and cancelling", () => {
     expect(preview.eta_minutes).toBeGreaterThan(360);
     const order = await ops.place_order.run(ctx, { confirmation_id: preview.confirmation_id, acknowledge: [] });
     expect((await ops.track_order.run(at(ctx, 60), { order_id: order.order_id })).status).toBe("PLACED");
+  });
+});
+
+describe("delivery area", () => {
+  it("delivers only within the restaurant's city, even after the user moves", async () => {
+    const ctx = await newUser({ diet: "veg", city: "Bengaluru" });
+    const local = pick(ctx, (d) => d.vegType === "veg");
+    const elsewhere = [...ctx.catalog.dishById.values()].find((d) => {
+      const r = ctx.catalog.restaurantById.get(d.restaurantId)!;
+      return r.city === "Mumbai" && r.isOpen && d.vegType === "veg";
+    })!;
+
+    // A dish from another city can't go in the cart, whatever id an agent passes.
+    await expectCode(ops.add_to_cart.run(ctx, { dish_id: elsewhere.id, quantity: 1, replace_cart: true }), "OUT_OF_DELIVERY_AREA");
+
+    // Fill the cart in Bengaluru, then move to Mumbai: the cart says it can't be ordered, and no bill is made.
+    await ops.add_to_cart.run(ctx, { dish_id: local.id, quantity: 1, replace_cart: false });
+    const moved: Ctx = { ...ctx, profile: { ...ctx.profile, city: "Mumbai" } };
+    const cart = await ops.view_cart.run(moved);
+    expect(cart.warnings[0]).toMatchObject({ code: "OUT_OF_DELIVERY_AREA" });
+    expect(cart.eta_minutes).toBeNull();
+    await expectCode(ops.preview_order.run(moved), "OUT_OF_DELIVERY_AREA");
   });
 });
