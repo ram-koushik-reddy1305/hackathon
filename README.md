@@ -30,7 +30,7 @@ guest.
 ```bash
 npm install
 npm run db:setup   # creates tables and loads the dataset into an embedded Postgres (.pglite/)
-npm test           # 199 tests: rules, dataset traps, injection filter, search, checkout, HTTP, MCP, Genie, OAuth, evals
+npm test           # 205 tests: rules, dataset traps, injection filter, search, checkout, HTTP, MCP, Genie, OAuth, evals
 npm run dev        # http://localhost:3000
 ```
 
@@ -150,8 +150,8 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | M2 Commerce API: filters, ETA, carts, lifecycle, closed rules | ✅ Live; smoke-tested after every deploy |
 | M3 MCP server with confirmation flow | ✅ Live at `/mcp`; checked after every deploy with MCP Inspector (both protocol eras) |
 | M4 Genie agent | ✅ Live: orders through our own MCP server, asks one question when needed, edits the cart in conversation ("make it two", "swap it for something less spicy"), shows the bill and waits for "yes" (enforced in code), extra approval above ₹2,000 |
-| M5 Guardrails in code | ✅ Server refuses allergens and diet breaks, needs acknowledgement over budget, and above ₹2,000 refuses the first `place_order` so the agent must ask again; injections removed |
-| M6 Evals | ✅ All 40 intents plus multi-turn scenarios, graded on database state, in two modes (Genie, and a generic agent with only the MCP server); success, pass^k, violations, tool calls, latency, tokens, cost. Genie: 42/43 on the last full run (the miss was a grader bug), 9/9 after the fixes, 0 rule violations in any run. See [EVALS.md](EVALS.md) |
+| M5 Guardrails in code | ✅ Server refuses allergens and diet breaks, needs acknowledgement over budget, above ₹2,000 refuses the first `place_order` so the agent must ask again, and won't let a dish already on the bill the user is looking at be added again, so a "yes" pays the bill they saw; injections removed |
+| M6 Evals | ✅ All 40 intents plus 4 multi-turn scenarios, graded on database state, in two modes (Genie, and a generic agent with only the MCP server); success, pass^k, violations, tool calls, latency, tokens, cost. Final full run: Genie 41/44 and the generic agent 39/44; Genie has broken no rule in any run. The three fixes that run led to were confirmed in run 9 (Genie 9/9, generic agent 8/9, no violations). See [EVALS.md](EVALS.md) |
 | G1 Streaming + tool trace | ✅ Streaming replies, every MCP call shown as it happens with its input and result (refusals in red), how long each reply took, and a server-side audit log of every tool call |
 | G2 Preference memory | ✅ "Your usual" from order history and remembered tastes, as MCP tools, in Genie's context, and on the profile page |
 | G3 Live tracking | ✅ Server-sent events: the order's progress updates live in the chat, the side panel and the order page, with a live map of the rider on the route from the restaurant to your address |
@@ -161,7 +161,7 @@ All routes need a bearer token or a signed-in session. Errors always look like
 | Bonus: group orders | ✅ Share the cart; friends add their own dishes, each checked against their own profile; a friend's change after the preview needs a new bill and a new yes |
 | Extra: MCP Apps order card | ✅ The bill, cart and order as a Twiggy ticket in Claude, ChatGPT and other MCP Apps hosts |
 | Extra: OAuth connector login | ✅ Add Twiggy as a connector: discovery, registration, PKCE login with consent, rotating refresh tokens, disconnect |
-| Engineering | ✅ CI on every push (typecheck, lint, 199 tests); migrations and seed on every deploy, then a 25-step live smoke test; rate limits kept in Postgres; secrets only in Vercel and GitHub, none in the repository or its history |
+| Engineering | ✅ CI on every push (typecheck, lint, 205 tests); migrations and seed on every deploy, then a 25-step live smoke test; rate limits kept in Postgres; secrets only in Vercel and GitHub, none in the repository or its history |
 
 ## Documents
 
@@ -206,7 +206,8 @@ the work happens.
 | 5 | Claude | Wrote the walkthrough cheat sheet (docs/WALKTHROUGH.md) | Every claim names the file it comes from, so each can be checked against the code; the yes-check bug above came out of that checking |
 | 5 | Claude | Read aloud, from Koushik's own testing: a clear US English voice at 1.1×, "Confirmed" when the stamp lands and "Order cancelled" on cancelling, reading stops when you move on, and replies are spoken as a short gist cut from the reply (first and last sentences, dish names, no sizes or prices) | Chromium runs with a stubbed speech engine and a scripted chat stream (voice, speed, the order of "Confirmed" and the reply, stopping on send); 5 tests for the gist, using the replies from his screenshots |
 | 5 | Claude | Bills that were never ordered can't pass for orders: the cart beside an order on its way is headed NOT ORDERED YET, a new chat says what's still in the cart, both with Empty cart, and old bills in the chat are greyed out with the reason | A Chromium run: an order on its way plus a leftover cart, the new-chat note, emptying the cart, two bills in one chat |
-| 5 | Claude | Genie puts only dishes the user chose in the cart (he said "yes" to seeing a restaurant and got a dish and a bill); changing the city on the profile clears the old street line | Instructions changed and checked by the final eval run below; the street fix by hand in the browser |
+| 5 | Claude | Genie puts only dishes the user chose in the cart (he said "yes" to seeing a restaurant and got a dish and a bill); changing the city on the profile clears the old street line | The final eval run (run 8) showed the first wording went too far ("which one?" for a dish the user had named), so it was reworded and re-checked in run 9; the street fix by hand in the browser |
 | 5 | Claude | A drawn delivery map with the rider moving on the order's timeline (a trace waterfall and an Evals page were also built, then removed on Koushik's request: he wanted only the reply time, and no Evals page) | A Chromium run with a real order on its way, the map captured at each status |
 | 5 | Claude | A new look on Koushik's request (no green, something more striking): three looks rendered side by side for him to pick from; he chose saffron and charcoal. A charcoal shop front with a saffron glow for the header, the home page, Genie's welcome (now with a greeting and a steaming bowl) and the login page; a Twiggy tab icon; petals when an order is confirmed | Screenshots of every page at desktop and phone sizes; contrast of each text and colour pair computed (white on the saffron brand 5.6:1, ink on saffron buttons 7.2:1) |
 | 5 | Claude | From his testing: restaurants deliver only within their own city, enforced by the server (a cart left over from a city he moved away from could be billed); Genie's starter buttons now fit the person (dishes open, safe and in budget in their city) | A new test, and a test that had been ordering a Hyderabad restaurant to Bengaluru fixed; a browser run moving a guest from Bengaluru to Mumbai |
+| 5 | Claude | Ran the final eval (run 8: all 44 conversations, both agents), read every failing transcript, and fixed the three real problems it showed: the server refuses a dish already on a bill the user is looking at (`ALREADY_ON_BILL`), Genie adds a dish the user named instead of asking which, and Genie answers before a slow turn runs out | 4 new tests (205 in all); run 9 re-ran the conversations behind the failures: Genie 9/9, the generic agent 8/9 with no violations, and the new refusal caught the same mistake live |

@@ -81,8 +81,14 @@ export const SCENARIOS: Scenario[] = [
       const key = (o: { lines: Line[] }) => o.lines.map((l) => `${l.dish_id}x${l.quantity}`).sort().join(",");
       return [
         { name: "first order placed", pass: orders.length >= 1, detail: `${orders.length} orders` },
-        { name: "'my usual' reorders the same thing", pass: orders.length === 2 && key(orders[0]) === key(orders[1]), detail: orders.map((o) => o.lines.map((l) => `${l.quantity}× ${l.name}`).join(", ")).join(" / ") },
-        { name: "used get_usual", pass: t.turns.some((x) => x.tools.some((e) => e.name === "get_usual" && e.result === "ok")), detail: "looked up the usual" },
+        {
+          name: "'my usual' reorders the same thing",
+          pass: orders.length === 2 && key(orders[0]) === key(orders[1]),
+          detail: `${orders.length} ${orders.length === 1 ? "order" : "orders"}: ${orders.map((o) => o.lines.map((l) => `${l.quantity}× ${l.name}`).join(", ")).join(" / ") || "none"}`,
+        },
+        ((used) => ({ name: "used get_usual", pass: used, detail: used ? "looked up the usual" : "never called get_usual" }))(
+          t.turns.some((x) => x.tools.some((e) => e.name === "get_usual" && e.result === "ok")),
+        ),
       ];
     },
   },

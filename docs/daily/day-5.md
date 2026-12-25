@@ -29,7 +29,7 @@ ready to explain it.
   Empty cart in both, and old bills greyed out with the reason.
 - **Genie added a dish you hadn't chosen** after "yes proceed" to "Would you like to check out Dosa
   Darbar?". Its instructions now allow adding only dishes you chose; a yes to seeing a restaurant gets
-  the menu.
+  the menu. (Reworded after the final eval run showed it went too far: see below.)
 - **Changing the city on the profile** now clears the old street line.
 
 ### Upgrades in the afternoon, on your request
@@ -41,6 +41,26 @@ ready to explain it.
   reply only the time it took remains.
 - **Restaurants deliver only in their own city**, enforced by the server (from your test of moving
   to Mumbai with a Bengaluru cart), and Genie's starter buttons now fit the person.
+
+### After the final eval run
+
+Run 8 ran all 44 conversations with both agents: Genie 41/44 with no rule broken, the generic agent
+39/44. Every failure was read in its transcript; three were real problems, fixed in a9300b4:
+
+- **A "yes" paid for twice the bill** (generic agent, three times): on the yes, it added the dish again
+  and placed a new, doubled bill. The server now refuses a dish that's already on the bill the user is
+  looking at (`ALREADY_ON_BILL`), so the yes places the bill they saw.
+- **Genie asked "which one?"** for "Add one Kadai Paneer" and "Order two Idli Sambar", and kept asking
+  after "show me the bill": this morning's "only add what you chose" line, read too strictly. Naming a
+  dish now counts as choosing it; Genie adds the closest match and says which.
+- **A slow turn ended with no reply**: six searches, 50 s, nothing said. After 30 s Genie's tools are
+  now switched off, so it has to answer.
+
+Run 9 re-ran the nine conversations behind those failures: Genie 9/9, the generic agent 8/9 with no
+rule broken. On intent 27 the generic agent made the same mistake again: on the yes it tried to add
+the dessert a second time, was refused with `ALREADY_ON_BILL`, and placed the ₹100 bill the user had
+seen. The two runs used up the day's quota for Genie's first model, so until 1:30 PM on the 26th
+Genie answers with its backup models, a little more slowly.
 
 ## 2. Code tour: a group order after "yes"
 
@@ -94,7 +114,25 @@ when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts the
    restaurant, and `viewCart` turns it into a warning instead of an error, so the cart can still be
    shown and emptied.
 
-## 7. What broke, and what I learned
+## 7. Code tour: what the final eval run changed
+
+1. `src/server/cart.ts`, `addToCart`: after it finds the user's own line for this dish (`existing`),
+   `pendingBill` looks for the newest preview that is unused, unexpired, and has exactly this cart's
+   fingerprint. `fingerprintOf` moved here from checkout.ts, so the bill and the check use the same one.
+   If there is such a bill, it throws `ALREADY_ON_BILL` with the bill's `confirmation_id` and total,
+   before anything is written.
+2. Only a dish that's already on the bill is refused. Adding a different dish after the bill is a normal
+   edit ("also a lassi"), and the old bill can't be placed after it anyway, because the fingerprint no
+   longer matches (`CART_CHANGED_SINCE_PREVIEW`). "Make it two" is `update_cart_item`, which sets the
+   quantity and isn't affected.
+3. `src/agent/genie.ts`, `answerInTime(startedAt, clock)`: called before every step. Under 30 s it
+   returns nothing (the step runs as usual); after that it returns `toolChoice: "none"` plus one line
+   for the instructions. The chat route passes the turn's start time. One test uses a fake clock;
+   another drives the real agent with a fake model and checks that the late step arrives with tools off.
+4. The instruction line in the same file: naming a dish chooses it; with several restaurants or sizes,
+   add the closest match and say which. A yes to seeing a restaurant still isn't a choice of dish.
+
+## 8. What broke, and what I learned
 
 - **The confirmation check had a hole.** Writing "'yes but make it two' is not a yes" in the notes, I
   checked it against the code, and it was a yes. Writing explanations is a way of testing.
@@ -102,11 +140,14 @@ when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts the
   database's files. With the server stopped it finishes in about 12 s. Only one process can open an
   embedded database at a time.
 
+- **A fix can overshoot.** The "only add what you chose" line fixed the Dosa Darbar problem and made
+  Genie ask "which one?" for dishes people had named. Only the full eval run showed it, which is why it
+  runs over every intent and scenario, not just the one that prompted the change.
 - **Testing by a real person found what tests didn't**: an agent choosing a dish for you, a voice too
   slow and then too fast, a leftover cart that looked like a second order. Each was correct code with a
   confusing result. Watching someone use it is a different kind of test.
 
-## 8. Questions to be ready for
+## 9. Questions to be ready for
 
 1. Why does `markGroupPlaced` run before `clearCart`, and what would go wrong the other way round?
 2. Why are the rate limits in Postgres and not in memory? What happens if that query fails?
@@ -120,3 +161,9 @@ when two options would sound the same. `genie-chat.tsx`, `spokenReply`, puts the
    unwanted is ordered?
 10. How does the map know where the rider is without any GPS?
 11. Why does the delivery-area rule live in the server and not in Genie's instructions?
+12. `ALREADY_ON_BILL` refuses only a dish that's already on the bill. Why not refuse every change to the
+    cart while a bill is waiting?
+13. Why does Genie stop calling tools at 30 s and not at 45 s?
+14. The "only add what you chose" line made Genie ask too much. How was that found, and what checks
+    that the reworded line didn't bring back the Dosa Darbar problem? (Honest answer: no eval scenario
+    covers a yes to seeing a restaurant yet; the line still says it isn't a choice of dish.)

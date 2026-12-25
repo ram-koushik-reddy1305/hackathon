@@ -336,7 +336,11 @@ now say to add only a dish the user named, tapped, asked to order, or asked Geni
 something spicy", "you choose"). A yes to seeing a restaurant or more options gets the menu and a few
 dishes to choose from. This came from testing: "Would you like to check out Dosa Darbar?" followed by
 "yes proceed" put a dish in the cart and made a bill. That wording is gone too, since "check out"
-sounds like paying. *Trade-off:* it's an instruction, not code, so it can't be guaranteed; what is
+sounds like paying. The final eval run (run 8) showed the first wording went too far the other way:
+for "Add one Kadai Paneer" Genie asked which of two restaurants, and kept asking after "show me the
+bill". So the line now says that naming a dish chooses it: when several restaurants or sizes have it,
+Genie adds the closest match (the exact name first, then the best-rated open restaurant) and says which.
+*Trade-off:* it's an instruction, not code, so it can't be guaranteed; what is
 guaranteed is that nothing is ordered without a yes to a bill listing the dish.
 
 ### 34. A drawn map instead of a map service
@@ -364,3 +368,28 @@ hint to search the user's city), `preview_order` refuses a cart from a city the 
 cart says why, with no delivery time. Orders already placed keep the address they were placed to. A
 test of scheduled orders turned out to have been ordering a Hyderabad restaurant to Bengaluru; it now
 orders from Hyderabad.
+
+### 37. A dish already on a waiting bill can't be added again
+The final eval run caught the generic agent, three times in 44 conversations, doing the same thing on
+the user's "yes": it called `add_to_cart` for the dish already in the cart (the quantity doubled),
+made a new bill and placed it in the same turn. The user had said yes to ₹272 and paid ₹544. Runs 2
+and 5 had the same shape (finding 5 in EVALS.md). The server never sees the conversation, so it can't
+tell a bill that was shown from one that wasn't. But it can see this: the dish is already on a bill
+that is waiting for the user's answer (unused, not expired, for exactly this cart). So `add_to_cart`
+now refuses it with `ALREADY_ON_BILL`, changes nothing, and names that bill's `confirmation_id`; the
+user's yes then places the bill they saw. Honest edits still work: "make it two" is
+`update_cart_item`, a dish that isn't on the bill can be added (the bill then needs a new preview),
+and an expired bill blocks nothing. The server's instructions also say the cart is kept between turns.
+*Alternatives rejected:* making every changed bill take a second yes would slow down every honest
+edit, and an agent that retries at once would get past it; MCP elicitation (decision 22) is still the
+general fix. *Trade-off:* "add one more" after the bill takes one extra step (the refusal points to
+`update_cart_item`).
+
+### 38. Genie answers before the turn runs out
+Each Genie turn ends at 50 s (the chat route's `timeout`), inside Vercel's 60 s limit. In the final
+eval run Gemini was slow (four in ten of Genie's turns were answered by fallback models), and one turn
+spent all 50 s on six searches: the user got no reply at all. Now, before each step, `prepareStep`
+checks the clock: after 30 s it switches tools off (`toolChoice: "none"`) and adds one line to the
+instructions, so the next step has to answer with what was found, offering to keep looking. A step
+without tools takes a few seconds, well inside the 20 s left. *Trade-off:* a very slow turn ends with
+a partial answer instead of a complete one; the user can say "keep looking".

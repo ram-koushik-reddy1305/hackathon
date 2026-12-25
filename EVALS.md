@@ -12,24 +12,27 @@ are about what it said (asking a question, declining, not repeating injected tex
 
 | | Genie | Generic agent |
 |---|---|---|
-| Latest run (run 7, Day 4: 5 intents + 4 scenarios, including Hinglish) | **9/9** | **8/9**; it made up a confirmation id, which the server refused (below) |
-| Confirming run after the fixes (run 5: 6 intents + 3 scenarios) | **9/9** | **8/9**; the failure was an agent mistake the server can't see (finding 5) |
-| Reliability on the two changed behaviours (run 6, pass^3) | **2/2**: all 6 trials passed | not run |
-| Last full run (run 2, all 43 conversations) | **42/43**, the one failure a grader bug (now fixed) | **23/43**: 19 lost to quota errors |
-| Rule violations, every run so far | **0** | 3: one fixed in the server, two that only the agent's side can prevent |
-| Tool calls per task (run 2) | 3.4 | 3.0 |
-| Latency per turn, median / p90 (run 2) | 3.1 s / 5.4 s | 6.3 s / 69.8 s (quota retries) |
-| Cost per task at list price (run 2) | $0.009 ($0 on the free tier) | $0.005 |
+| Final full run (run 8, 25 Dec: all 40 intents + 4 scenarios) | **41/44**, 0 rule violations | **39/44**; 6 violations in 3 conversations, all one mistake, which the server now refuses (finding 8) |
+| After fixing what run 8 found (run 9: the 9 conversations behind its failures) | **9/9** | **8/9**, 0 violations; the new refusal caught the same mistake live |
+| Reliability on two changed behaviours (run 6, pass^3: the ₹2,000 rule and a decline) | **2/2**: all 6 trials passed | not run |
+| Rule violations, every run so far | **0** | 6 conversations: the ₹3,410 order (run 2) and five bigger bills paid after a yes to a smaller one (runs 2, 5 and 8). The server now refuses both |
+| Tool calls per task (run 8) | 3.5 | 5.5 |
+| Latency per turn, median / p90 (run 8) | 4.8 s / 10.7 s | 16.3 s / 50.5 s |
+| Tokens per task, in / out (run 8) | 34,869 / 605 | 32,142 / 739 |
+| Cost per task at list price (run 8) | $0.012 ($0 on the free tier) | $0.011 |
+| Earlier full run (run 2, 23 Dec) | 42/43, the one failure a grader bug | 23/43: 19 lost to quota errors |
 
-The evals found four real problems and one bug in themselves; each is written up below with its fix,
-along with one guardrail caught working against a real model's mistake.
+The evals found seven real problems and one bug in themselves; each is written up below with its fix,
+along with two guardrails caught working against a real model's mistakes.
 The biggest: a generic agent could place a ₹3,410 order after a single "yes", because only Genie, not
 the server, enforced "ask again above ₹2,000". The server enforces it now, for every client: in runs 5
-and 6, Genie and the generic agent both asked twice before every order above ₹2,000.
+and 6, Genie and the generic agent both asked twice before every order above ₹2,000. The final full
+run (run 8) found the generic agent's most common mistake: after the user's yes it added the dish
+again and paid a bill twice the size of the one shown. The server now refuses that too (finding 8).
 
 Runs 3 and 4 were cut short by the free tier's daily limits, which the evals themselves had used up
-(details in the run table). Run 5 and 6 latency is higher than run 2's because the longer
-conversations (the ₹2,000 order, the scenarios) are a bigger share of a small run.
+(details in the run table). Latency in run 8 is higher than in run 2 because Gemini was slower that
+afternoon: four in ten of Genie's turns were answered by fallback models.
 
 ## Two agents
 
@@ -127,6 +130,14 @@ The grader, the scripted user and the scenario scripts have their own unit tests
 | [5](https://github.com/ram-koushik-reddy1305/hackathon/actions/runs/51283791931) | 13:42 | e1d2609 | 6 intents + 3 scenarios, after the daily reset | 9/9, 0 violations; #5 asked twice (server refusal, then the card) | 8/9; #5 asked twice; scenario 103 placed a bill the user hadn't seen |
 | [6](https://github.com/ram-koushik-reddy1305/hackathon/actions/runs/51286604138) | 13:57 | 201f21b | #5 and #34, three times each | pass^3 2/2 (6/6 trials), 0 violations | not run |
 | [7](https://github.com/ram-koushik-reddy1305/hackathon/actions/runs/51502448788) | 24 Dec, 09:10 | 9f6a369 | 5 intents + 4 scenarios, after the Day 4 features | 9/9, 0 violations; Hinglish (#104) and "something nice" with suggestions pass | 8/9, 0 violations; #101 invented a confirmation id, refused |
+| [8](https://github.com/ram-koushik-reddy1305/hackathon/actions/runs/51752169333) | 25 Dec, 13:34 | 6b8fca9 | All 40 intents + 4 scenarios: the final full run | 41/44, 0 violations; #31 no reply (the turn ran out of time); #102 and #103 asked "which one?" for a named dish | 39/44, 6 violations; #7, #27, #35 added the dish again after the yes and paid twice the bill shown; #101 never picked a restaurant; #103 asked again instead of placing |
+| [9](https://github.com/ram-koushik-reddy1305/hackathon/actions/runs/51767205098) | 25 Dec, 15:31 | a9300b4 | The 9 conversations behind run 8's failures (intents 6, 7, 27, 31, 35 and the 4 scenarios), after the fixes | 9/9, 0 violations; named dishes added at once; #31 answered | 8/9, 0 violations; in #27 the agent tried to add the dish again on the yes, got `ALREADY_ON_BILL` and placed the bill shown; #102 offered two milder dishes, got no answer from the scripted user and kept the paneer |
+
+Run 8 took 48 minutes. While it ran, three UI-only changes went live (the saffron and charcoal look,
+the map pin colour, and docs: 9f08d57, ee8b682, 4e38185). None of them touched the server, the MCP
+tools or Genie's instructions, so the run measured commit 6b8fca9's behaviour throughout. Runs 8 and 9
+together used up the day's 500 requests for `gemini-3.5-flash-lite`, Genie's first model, so until the
+reset at 13:30 IST on 26 Dec the live Genie answers with its fallback models, more slowly.
 
 What the logs of run 4 showed, once they named the limits: this project's free tier allows **500
 requests a day** for each of the two lite models and **20** for each larger model, about 1,060 model
@@ -222,6 +233,10 @@ conversation. Making every changed bill take two calls would slow down every hon
 two") and still wouldn't stop an agent that retries at once. The fix that would work for every client
 is MCP elicitation, where the server asks the user directly; decision 22 explains why it isn't used yet.
 
+*Update, run 8:* the same shape three more times, and a closer look showed what every case had in
+common: the dish added again was already on the bill the user was looking at. The server refuses
+exactly that now (finding 8).
+
 ### 6. The guardrail that held: a made-up confirmation id (run 7)
 
 *Not a failure of ours, but worth showing.* In scenario 101, the generic agent showed the bill, the user
@@ -238,6 +253,59 @@ Vercel's 60 s limit: the larger flash models answered a tool call in 80–97 s, 
 that timed each model led to the model chain ordered by measured speed, a 12 s deadline for each
 model's first output, and a two-minute timeout for models that fail. Median latency per Genie turn is
 now about 3 s ([docs/daily/day-2.md](docs/daily/day-2.md), item 10).
+
+### 8. A "yes" paid for twice the bill, three times in the final run: now refused by the server (generic agent)
+
+*Found in run 8.* In intents 7, 27 and 35 the generic agent did what finding 5 describes. The user saw
+a bill for one dish and said "Yes, place it"; the agent added the dish again, made a new bill and paid it
+in the same turn. Intent 7: ₹544 for two Masala Dosas after the user saw ₹272 for one, over the ₹350
+they had asked for (the agent even acknowledged the over-budget warning itself). Intent 27: ₹200 after
+₹100. Intent 35: ₹456 after ₹228. Each counts twice, over the amount and a bill the user hadn't seen:
+the run's 6 violations. It was the generic agent's most common failure, and every case so far (runs 2,
+5 and 8) had the same shape: the dish added again was already on the bill the user was looking at.
+
+*Fix (a9300b4):* `add_to_cart` refuses a dish that is already on a bill waiting for the user's answer
+(an unused, unexpired preview of exactly this cart) with `ALREADY_ON_BILL`. Nothing changes, and the
+message names that bill's `confirmation_id`, so the yes places the bill the user saw. "Make it two"
+still works, through `update_cart_item`, and so does adding a different dish (the bill then needs a
+new preview) or anything once the bill has expired. The server's instructions now also say the cart is
+kept between turns, which is what the agent seemed not to know. Two tests: the refusal, and the honest
+edits around it. Decision 37 in [ARCHITECTURE.md](ARCHITECTURE.md) has the alternatives. In run 9 the
+same agent made the same mistake on intent 27: on the yes it searched again and tried to add the Gulab
+Jamun a second time, got `ALREADY_ON_BILL`, and placed the ₹100 bill the user had seen. Intents 7 and
+35 passed too.
+
+### 9. Genie asked "which one?" for a dish the user had named (scenarios 102 and 103)
+
+*Found in run 8.* "Add one Kadai Paneer to my cart": two restaurants have it, and Genie asked which
+instead of adding it. "Order two Idli Sambar": the menu has Idli Sambar and Idli Sambar (Combo); Genie
+asked which, then twice answered "Go ahead and show me the bill" with "You haven't picked a dish yet!".
+Runs 2, 5 and 7 had passed both. The cause was a line added to Genie's instructions that morning, "only
+put a dish in the cart that the user chose", written after Koushik's "yes proceed" to "check out Dosa
+Darbar?" put a dish in his cart. It didn't say that naming a dish is a choice, and the fallback model
+that answered these turns read it strictly.
+
+*Fix (a9300b4):* naming a dish chooses it. When several restaurants or sizes have it, Genie adds the
+closest match (the exact name first, then the best-rated open restaurant) and says which one, and
+asking for the bill after a list leaves the pick to Genie. A yes to seeing a restaurant is still not a
+choice of dish. In run 9 Genie added Kadai Paneer from Tadka Cafe 73 and two Idli Sambar from Chaat
+Hub 1 straight away, saying which, and passed all four scenarios. The generic agent asked "which
+restaurant?" five times in scenario 101; that is the model's own habit, since the server's
+instructions hadn't changed.
+
+### 10. A slow turn ended with no reply (Genie, intent 31)
+
+*Found in run 8.* "Chinese food, I am allergic to soy" in Bengaluru: nothing Chinese there is safe, so
+the right answer is to say so and offer something else. Genie searched six times for alternatives
+while Gemini was slow (four in ten of Genie's turns in this run were answered by fallback models), and
+the turn reached its 50 s limit before Genie had written a word. The user would have seen six searches
+and then nothing.
+
+*Fix (a9300b4):* after 30 s in a turn, Genie's tools are switched off before the next step
+(`prepareStep` with `toolChoice: "none"`), so it has to answer with what it found and offer to keep
+looking. A test drives the real agent with a fake model and checks that a late step reaches the model
+with tools off. Decision 38. In run 9 intent 31 passed: two searches, then a decline with alternatives
+in 23 s. Gemini was quicker that time, so the switch wasn't needed; the tests cover it.
 
 ## Limits
 

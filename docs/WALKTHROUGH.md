@@ -132,10 +132,15 @@ Two more if they want another:
   with a tree-nut allergy (nothing safe exists) and offered options in a question card. The grader
   only read the reply text, which was empty, and failed it. Fixed the grader to read the card too.
   Lesson: an eval is code and has bugs, so read the transcript before believing a failure.
-- **A yes to one bill paid for a bigger one (scenario 103).** After the user's yes, the generic agent
-  added "my usual" a second time and paid a bill the user never saw. The grader now checks that every
-  order is the bill the user last saw. Genie's gate already prevents this; for other agents the fix
-  would be elicitation.
+- **A yes to one bill paid for a bigger one (scenario 103, then intents 7, 27 and 35).** After the
+  user's yes, the generic agent added the dish again and paid a bill the user never saw: ₹544 after
+  the user saw ₹272. First the grader learned to catch it (every order must be the last bill shown).
+  The final run caught it three more times, always the same shape: the dish was already on the bill
+  waiting for the user's answer. So the server now refuses exactly that (`ALREADY_ON_BILL`, naming the
+  bill's confirmation id), and the yes pays the bill the user saw. "Make it two" still works, through
+  `update_cart_item`. In run 9 the same agent did it again on the same intent, got `ALREADY_ON_BILL`,
+  and placed the ₹100 bill the user had seen. Lesson: when a failure keeps coming back, look for what every case has in common;
+  here it was something the server could see.
 
 ## Numbers to know
 
@@ -143,8 +148,8 @@ Two more if they want another:
 |---|---|
 | Data | 120 restaurants, 3,000 dishes, 6 cities; 8 injected descriptions cleaned when the data is loaded |
 | MCP | 17 tools: the 8 required ones by their exact names, plus cart edits, profile, suggestions, memory and group orders |
-| Tests | 201 automated tests in 24 files; 25 live smoke checks after every deploy, including one real Genie turn |
-| Evals | 40 sample intents plus 4 multi-turn scenarios, run with two agents, graded on the database. Latest numbers: [EVALS.md](../EVALS.md) |
+| Tests | 205 automated tests in 24 files; 25 live smoke checks after every deploy, including one real Genie turn |
+| Evals | 40 sample intents plus 4 multi-turn scenarios, run with two agents, graded on the database. Final full run (run 8): Genie 41/44, generic agent 39/44; Genie has broken no rule in any run. After the fixes (run 9): 9/9 and 8/9, no violations. [EVALS.md](../EVALS.md) |
 | Confirmation id | 128 random bits; one user, one exact cart, 10 minutes, single use |
 | Ask again | above ₹2,000, enforced by the server |
 | Credentials | personal tokens `twg_` (256 bits, stored only as SHA-256); OAuth access tokens 1 hour, refresh tokens 30 days and rotated; Genie's own token 10 minutes, HMAC-signed |
@@ -224,8 +229,9 @@ runner reads the orders and cart from the database. So "waited for yes" means no
 the yes, not that the reply sounded careful. What counts as correct for each intent is worked out from
 the dataset, not written by hand.
 
-**What does it cost, and how fast is it?** On the free tier, nothing. At list price, about $0.009
-per task for Genie. A Genie turn takes about 3 s at the median; see EVALS.md for the latest run.
+**What does it cost, and how fast is it?** On the free tier, nothing. At list price, about one cent
+per task for Genie ($0.012 in the final run). A Genie turn takes 3 to 5 s at the median (4.8 s in the
+final run, when Gemini was slow); see EVALS.md.
 
 **What happens when the model fails?** Genie tries five Gemini models in order. Each has 12 seconds
 to start answering, and a model that fails sits out for two minutes. If the day's free quota is
@@ -285,6 +291,15 @@ order's own timeline, the same one the status comes from, so the map can't disag
 **What happens if I move city with things in my cart?** Restaurants deliver only within their own city,
 and the server enforces it: the cart says it can't be delivered, and no bill can be made, until you empty
 it. Orders already placed keep the address they were placed to.
+
+**What if the AI is slow?** After 30 s in a turn, Genie's tools are switched off before the next step
+(`prepareStep` in `src/agent/genie.ts`), so it answers with what it found instead of searching until
+the 50 s limit cuts it off with nothing said. The final eval run caught exactly that once.
+
+**Can an agent quietly add more to a bill?** Not to the bill the user is looking at: `add_to_cart`
+refuses a dish that's already on a waiting bill (`ALREADY_ON_BILL`), and any other change to the cart
+makes that bill unplaceable (`CART_CHANGED_SINCE_PREVIEW`), so a new bill has to be made. What the
+server can't know is whether a new bill was shown to the user; that needs MCP elicitation.
 
 **Rate limits?** Counted in Postgres, so they hold across serverless instances, with one atomic
 upsert per request. They're generous on purpose, and if the limiter itself fails the request goes

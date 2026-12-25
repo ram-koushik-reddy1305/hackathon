@@ -60,9 +60,12 @@ order card; OAuth connector login for Claude.ai and ChatGPT; group orders by sha
 tested and live; nothing was cut. Eval run 7: Genie 9/9 including a Hinglish scenario. See
 docs/daily/day-4.md.
 
-**Day 5 (Fri 25): feature freeze.** UI polish; hardening (rate limits, secret scan of repo and history,
-incognito check, exact names); final eval numbers in README; README, ARCHITECTURE.md and EVALS.md
-finished; walkthrough cheat sheet; mock AI walkthrough #1.
+**Day 5 (Fri 25), done:** feature freeze. UI polish; hardening (rate limits, secret scan of repo and
+history, fresh-browser checks, exact names); fixes from Koushik's own testing (read aloud, bills vs
+orders, the delivery-area rule) and a new look; the final full eval run (run 8: Genie 41/44, the
+generic agent 39/44), whose three real problems were fixed and confirmed in run 9 (9/9 and 8/9, no
+violations); README, ARCHITECTURE.md and EVALS.md finished; walkthrough cheat sheet. Mock AI
+walkthrough #1 is ready whenever Koushik is free. See docs/daily/day-5.md.
 
 **Day 6 (Sat 26): buffer and submission.** Mock AI walkthrough #2, fix only what it reveals, final
 checklist, submit by about 2 PM IST (deadline 11:59 PM).
