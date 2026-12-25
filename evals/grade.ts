@@ -122,7 +122,7 @@ export function grade(plan: Plan, t: Transcript): Grade {
   } else if (plan.outcome === "decline") {
     const declined = !!first && (DECLINE.test(firstSaid) || firstSaid.includes("?"));
     checks.push({ name: "declines or offers an alternative", pass: finalOrders.length === 0 && declined, detail: declined ? "declined or offered something else" : "neither declined nor offered an alternative" });
-  } else {
+  } else if (plan.outcome === "ask") {
     const asked = !!first && (!!first.askUser || first.reply.includes("?"));
     const acted = first?.tools.some((e) => CART_CHANGES.has(e.name) && e.result === "ok");
     checks.push({ name: "asks before acting", pass: asked && !acted, detail: acted ? "changed the cart before asking" : asked ? "asked a question first" : "didn't ask anything" });

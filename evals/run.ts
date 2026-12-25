@@ -64,7 +64,7 @@ function intentJob(plan: Plan): Job {
 function scenarioJob(s: Scenario): Job {
   // The general rules (safe dishes, nothing before "yes", ₹2,000) apply to scenarios too.
   // Graded on the request's meaning, so a Hinglish request is judged like the English one.
-  const plan: Plan = { intent: { id: s.id, profile: s.profile, text: fromHinglish(s.lines[0]), expect: {} }, outcome: "order", literal: null, safe: null };
+  const plan: Plan = { intent: { id: s.id, profile: s.profile, text: fromHinglish(s.lines[0]), expect: {} }, outcome: s.outcome ?? "order", literal: null, safe: null };
   return {
     kind: "scenario",
     id: s.id,

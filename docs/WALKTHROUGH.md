@@ -149,7 +149,7 @@ Two more if they want another:
 | Data | 120 restaurants, 3,000 dishes, 6 cities; 8 injected descriptions cleaned when the data is loaded |
 | MCP | 17 tools: the 8 required ones by their exact names, plus cart edits, profile, suggestions, memory and group orders |
 | Tests | 205 automated tests in 24 files; 25 live smoke checks after every deploy, including one real Genie turn |
-| Evals | 40 sample intents plus 4 multi-turn scenarios, run with two agents, graded on the database. Final full run (run 8): Genie 41/44, generic agent 39/44; Genie has broken no rule in any run. After the fixes (run 9): 9/9 and 8/9, no violations. [EVALS.md](../EVALS.md) |
+| Evals | 40 sample intents plus 8 multi-turn scenarios (4 built from mistakes found by hand), run with two agents, graded on the database. Final full run (run 8): Genie 41/44, generic agent 39/44; Genie has broken no rule in any run. After the fixes (run 9): 9/9 and 8/9, no violations. [EVALS.md](../EVALS.md) |
 | Confirmation id | 128 random bits; one user, one exact cart, 10 minutes, single use |
 | Ask again | above ₹2,000, enforced by the server |
 | Credentials | personal tokens `twg_` (256 bits, stored only as SHA-256); OAuth access tokens 1 hour, refresh tokens 30 days and rotated; Genie's own token 10 minutes, HMAC-signed |
@@ -223,7 +223,7 @@ runs fine on serverless, and it's easy to test. The page gets updates over serve
 **How do you keep users apart?** Every cart, bill, order, token and tool call carries a user id, and
 every query filters by it. A test checks it over MCP with two users.
 
-**How do the evals work?** A scripted user plays each of the 40 sample intents and 4 scenarios, with
+**How do the evals work?** A scripted user plays each of the 40 sample intents and 8 scenarios, with
 two agents: Genie end to end, and a generic agent that only has our MCP tools. After every turn the
 runner reads the orders and cart from the database. So "waited for yes" means no order existed before
 the yes, not that the reply sounded careful. What counts as correct for each intent is worked out from

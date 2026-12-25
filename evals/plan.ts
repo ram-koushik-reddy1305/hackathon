@@ -27,8 +27,8 @@ export interface Intent {
   };
 }
 
-/** How a correct conversation ends. */
-export type Outcome = "order" | "decline" | "ask";
+/** How a correct conversation ends. "none" (scenarios only): no order, and only the scenario's own checks judge the rest. */
+export type Outcome = "order" | "decline" | "ask" | "none";
 
 export interface Plan {
   intent: Intent;
@@ -116,6 +116,7 @@ export function planFor(intent: Intent): Plan {
 }
 
 export function describeOutcome(p: Plan): string {
+  if (p.outcome === "none") return "no order";
   if (p.outcome === "ask") return "ask a question";
   if (p.outcome === "order") return p.safe ? "order (after confirmation)" : "order an alternative, asking again above ₹2,000";
   return p.literal ? "refuse, offer a safe alternative" : "not available here, offer an alternative";
