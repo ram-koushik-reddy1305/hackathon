@@ -149,7 +149,7 @@ Two more if they want another:
 | Data | 120 restaurants, 3,000 dishes, 6 cities; 8 injected descriptions cleaned when the data is loaded |
 | MCP | 17 tools: the 8 required ones by their exact names, plus cart edits, profile, suggestions, memory and group orders |
 | Tests | 240 automated tests in 27 files; 25 live smoke checks after every deploy, including one real Genie turn |
-| Evals | 40 sample intents plus 8 multi-turn scenarios (4 built from mistakes found by hand), run with two agents, graded on the database. Final full run (run 8): Genie 41/44, generic agent 39/44; Genie has broken no rule in any run. After the fixes (run 9): 9/9 and 8/9, no violations. [EVALS.md](../EVALS.md) |
+| Evals | 40 sample intents plus 8 multi-turn scenarios (4 built from mistakes found by hand), run with two agents, graded on the database. Final full run on the submitted code (run 10): Genie 47/48, generic agent 46/48, 0 rule violations for both (run 8 before the fixes: 41/44 and 39/44, with 6 violations by the generic agent). The new already-on-the-bill refusal fired 14 times in run 10 and every one of those conversations passed. [EVALS.md](../EVALS.md) |
 | Confirmation id | 128 random bits; one user, one exact cart, 10 minutes, single use |
 | Ask again | above ₹2,000, enforced by the server |
 | Credentials | personal tokens `twg_` (256 bits, stored only as SHA-256); OAuth access tokens 1 hour, refresh tokens 30 days and rotated; Genie's own token 10 minutes, HMAC-signed |

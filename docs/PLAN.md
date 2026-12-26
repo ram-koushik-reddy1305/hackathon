@@ -67,8 +67,7 @@ generic agent 39/44), whose three real problems were fixed and confirmed in run 
 violations); README, ARCHITECTURE.md and EVALS.md finished; walkthrough cheat sheet. Mock AI
 walkthrough #1 is ready whenever Koushik is free. See docs/daily/day-5.md.
 
-**Day 6 (Sat 26): buffer and submission.** Mock AI walkthrough #2, fix only what it reveals, final
-checklist, submit by about 2 PM IST (deadline 11:59 PM).
+**Day 6 (Sat 26), done:** final checklist passed; the practice walkthroughs moved to the 48 hours after submission, as Koushik chose; final full eval run (run 10: Genie 47/48, generic agent 46/48, 0 violations); submitted. See docs/daily/day-6.md.
 
 ## Scoring map
 
